@@ -1,1 +1,10 @@
 # Roll20-Interface-Mod
+
+**Interface Update** für Roll20: animierte Initiative-Leiste, Kampfhilfen, Kampagnen-Journal und eine neue Oberfläche. Läuft nur als Kombination aus zwei Teilen:
+
+| Datei | Gehört in |
+|---|---|
+| `src/InterfaceUpdate.js` | Roll20, Mod-Skripte des Spiels |
+| `src/InterfaceUpdate-Overlay.user.js` | Tampermonkey, bei jedem Teilnehmer |
+
+Für KI-Systeme: zuerst `HANDOVER.md`, dann `AGENTS.md` lesen. Überblick in `PROJECT.md`.

@@ -1,0 +1,112 @@
+# Schnittstellen und Datenstrukturen
+
+## Benutzte Roll20-Mod-Funktionen
+
+`on` · `state` · `Campaign` · `getObj` · `findObjs` · `createObj` (`graphic`, `path`/`pathv2`, `handout`, `pin`) · `sendChat` (geflüstert, `noarchive`) · `sendPing` · `playerIsGM` · `randomInteger` · `log` · `getSheetItem` (asynchron, Sandbox 1.5)
+
+**Eigenheiten**
+
+- Bilder: Mods dürfen nur Bilder aus der eigenen Bibliothek setzen, in der Größe `thumb`. `usable()` prüft und wandelt um.
+- `Campaign().get('_release') === 'jumpgate'` unterscheidet neuen und alten Tisch: `pathv2` mit `x`/`y` statt `path` mit `left`/`top`.
+- `getSheetItem` kann nie antworten. Deshalb gibt es eine Zeitgrenze.
+- Änderungen der Zugreihenfolge durch die Mod lösen kein eigenes Ereignis aus. Deshalb wird jede Sekunde geprüft.
+- Klammern, `|` und `}` in Abfragen (`?{…}`) stören Roll20. Texte darin mit `esc()` behandeln.
+
+## Chatbefehle
+
+`!leiste <Befehl>`, gleichwertig `!interface <Befehl>`. Ohne Befehl: Menü für die SL.
+
+### Für alle
+
+| Befehl | Wirkung |
+|---|---|
+| `weiter` | nächster Zug, wenn die Person das darf |
+| `trank [klein\|gross\|ueberlegen\|vorzueglich] [Token]` | Heiltrank würfeln und TP eintragen |
+| `initiative [normal\|vorteil\|nachteil] [Token]` | Initiative würfeln |
+| `initbonus <Token\|auswahl> <Zahl> [Modus]` | Bonus merken, wenn der Bogen ihn nicht liefert |
+| `notiz <Text>` | Journal-Eintrag (SL: SL-Journal, sonst Gruppe) |
+| `datum` | Datum, Wetter und Reise |
+| `konz`, `tod`, `akt` | Knöpfe für Konzentration, Todesrettung, Aktionen |
+
+Intern vom Browser-Skript: `verbinden neu|still <Zufallszahl>`, `trennen`, `j …`, `ping <Seite> <x>,<y>`, `pingersatz <Kennung>`, `spur <Seite> <Punkte>`.
+
+### Nur Spielleitung
+
+| Bereich | Befehle |
+|---|---|
+| Kampf | `start`, `zurueck` (auch `zurück`), `sortieren`, `runde`, `aufruf`, `leeren ja`, `liste` |
+| Werte | `ini <Zahl>` (Auswahl), `wert <Schlüssel> <Zahl\|+n\|-n>`, `eintrag <Zahl> <Name>`, `weg <Schlüssel>` |
+| Zustände | `zustand <Name> [Runden]`, `zustandfuer <Token> <Runden> <Name>`, `zustandweg <Token\|alle> [Name]`, `zustaende` |
+| TP | `schaden <Token> <Zahl>`, `heilen <Token> <Zahl>`, `flaeche …`, `flaechefix …` |
+| Verstärkung | `verstaerkung <Runde>` (Auswahl auf der SL-Ebene, 0 = nicht mehr) |
+| Marker | `marker <spieler\|npc\|speichern> [Faktor 1–2]` (Auswahl), `marker <Nummer> [spieler\|npc\|alle]`, `marker aus`, `markerliste`, `markermenue`, `markergroesse <1–4>`, `rolle <spieler\|npc\|auto>`, `drehen`, `effekt`, `ebene <foreground\|objects>` |
+| Kalender | `kal`, `kal datum <Tag> <Monat> <Jahr>`, `kal region <kueste\|norden\|berge\|eis\|sueden>`, `kal tag <±n>`, `kal wetter`, `kal reise <Meilen> <Tempo> <Ziel>`, `kal reisetag`, `kal reiseende`, `kal aus` |
+| Einstellungen | `einstellungen [Gruppe]` (auch `hilfe`), `stelle <Name> <Wert>`, `standard ja` (auch `reset ja`), `extras`, `verwalten`, `an`, `aus`, `neu` |
+| Umschalter | `verletzt`, `besiegte`, `gruppen`, `ansage`, `gegnerinfo`, `spielerpins`, `gemeinsam`, `aktionen`, `kamera`, `quelle`, `tpbalken <1–3>`, `timer <Sekunden>` |
+| Sonstiges | `zeige <Token>` (Ping nur für die SL), `cfg` (Einstellungen an den Browser) |
+
+Seit 7.0 entfernt: `karte`, `folgen`, `größe`, `hier`, `oben`, `immer`, `verdeckt`, `knoepfe`, `leistenmenue`, `bild`.
+
+## Nachrichten Mod → Browser
+
+Geflüstert, im Chat ausgeblendet. Alle außer `INIKEY1` enden mit `K<Schlüssel>:` (16 Zeichen).
+
+| Nachricht | Inhalt |
+|---|---|
+| `INIKEY1:<Zufallszahl>:<Schlüssel>:` | Antwort auf `verbinden` |
+| `INILEISTE1:<hex>:` | Zustand der Leiste: JSON → `encodeURIComponent` → Hex |
+| `INIJRN1:<Paket>:<Teil>:<Teile>:<Daten>:` | Journal, Beute, Einstellungen; URI-kodiertes JSON in Stücken zu 6000 Zeichen |
+| `INISPUR1:<Spieler>:<Farbe>:<Seite>:<Punkte>:` | Leuchtspur des Pointers |
+| `INIPING1:<Spieler>:<Farbe>:<Seite>:<x>,<y>:` | Ping |
+
+### `INILEISTE1`
+
+| Feld | Bedeutung |
+|---|---|
+| `t` | Zeitstempel, Älteres wird verworfen |
+| `gm`, `next` | ist SL, darf weiterschalten |
+| `off`, `round`, `wounds` | ausgeschaltet, Runde, Verletzungen zeigen |
+| `time` | `{ total, left }` in ms, nur bei aktivem Timer |
+| `you` | `''`, `next` oder `now` |
+| `color` | Roll20-Farbe des Spielers |
+| `acts`, `ask`, `roll` | Aktionen, offene Würfe, Aufruf zur Initiative |
+| `cal` | Kalender |
+| `jrev`, `jpin` | Stand des Journals, darf Markierungen setzen |
+| `list[]` | Figuren, siehe unten |
+
+`list[]`: `key`, `id` (nur SL), `active`, `side` (`ally`, `foe`, `other`), `value`, `label`, `src`, `alt` (Ersatzbild), `hidden`, `hurt` (0–3), `down`, `fx[]` (`n` Name, `l` Restrunden), `count`, `nth`, `reinf`, `ds` (Todesrettung), `re` (Reaktion), `who`.
+
+### Journal-Pakete (`INIJRN1`)
+
+`{ all, set, loot }` alles · einzelne Einträge · `{ loot }` · `{ edit }` Bearbeiten erlaubt · `{ busy, n }` gerade gesperrt · `{ cfg }` Einstellungen.
+
+Browser → Mod: `!leiste j teil <Kennung> <Teil> <Teile> <Daten>` für Texte und Beute, dazu `j lade`, `sperre`, `frei`, `weg`, `pin`, `pinweg`, `quest`, `zeige` mit Nummer des Eintrags.
+
+## Spielspeicher `state.IniLeiste`
+
+Aktuelle Stufe: `ver: 13`. Vorgaben in `freshState()`, beschädigte Werte ersetzt `initState()`.
+
+| Feld | Inhalt |
+|---|---|
+| `on`, `round`, `turnTime`, `turnAt`, `turnAtPub`, `pubTurn`, `call` | Ablauf des Kampfs |
+| `clients`, `keys` | angemeldete Browser und ihre Schlüssel (**geheim halten**) |
+| `effects`, `undo` | Zustände je Token, Verlauf fürs Zurückgehen |
+| `reinf`, `ds`, `acts`, `inits` | Verstärkung, Todesrettung, Aktionen, Initiativeboni |
+| `effect`, `marker`, `markers`, `gallery`, `factors`, `roles`, `spin`, `markerSize`, `layer` | Marker |
+| `hurt`, `skip`, `group`, `soon`, `hpBar`, `foeSecret`, `shareInit`, `useActs`, `camera`, `source`, `playerPins` | Einstellungen |
+| `journal` | `{ n, rev, list[], books }` |
+| `loot` | `{ n, r, g, coins, items[], log[] }` |
+| `cal` | `{ on, day, region, w, trip }` |
+| `portraits`, `objs` | Ersatzbilder, selbst erzeugte Kartenobjekte |
+
+**Journal-Eintrag:** `i` Nummer, `k` Buch (`gr` Gruppe, `sl` nur SL), `d` Datum, `t`/`u` erstellt/geändert, `a`/`b` Verfasser/Bearbeiter, `p` Spieler-ID, `h` Titel, `x` Text, `q` Quest (`offen`, `erledigt`, `gescheitert`), `gm` von der SL, `s` geteilt, `m` Karte, `pin`, `r` Stand.
+
+**Beutestück:** `i`, `n` Name, `c` Anzahl, `x` Notiz, `to` Besitzer, `v` verdeckt. Münzen: `pm`, `gm`, `em`, `sm`, `km`.
+
+**Textformat im Journal:** `# Überschrift`, `- Liste`, `**fett**`, `*kursiv*`, `{rot|Text}` (auch `blau`, `gruen`, `gold`, `lila`), `[Text](https://…)`.
+
+## Benutzte Teile der Roll20-Seite
+
+`#textchat`, `#textchat-input` · `#rightsidebar`, `#sidebarcontrol` · `#master-toolbar` · `#page-toolbar` · `#babylonCanvas`, `#editor-wrapper canvas` · `#tabletop-ui-layer .overlay`, `.nameplate-container` · `window.Campaign.activePage()`, `window.is_gm`
+
+Diese Namen sind nicht offiziell zugesichert und können sich mit jedem Roll20-Update ändern.

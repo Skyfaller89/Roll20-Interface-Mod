@@ -1,0 +1,22 @@
+{
+  "root": true,
+  "extends": "eslint:recommended",
+  "env": {
+    "es2022": true
+  },
+  "parserOptions": {
+    "ecmaVersion": 2022
+  },
+  "globals": {
+    "setTimeout": "readonly",
+    "clearTimeout": "readonly",
+    "setInterval": "readonly",
+    "clearInterval": "readonly"
+  },
+  "rules": {
+    "no-unused-vars": 1,
+    "no-undef": 2,
+    "no-redeclare": 0,
+    "no-multi-spaces": 0
+  }
+}

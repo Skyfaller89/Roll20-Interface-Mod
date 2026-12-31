@@ -1,0 +1,79 @@
+# Technische Architektur
+
+## Überblick
+
+```
+Roll20-Server (Mod-Sandbox)                  Browser jedes Teilnehmers
+┌──────────────────────────────┐            ┌───────────────────────────────────┐
+│ src/InterfaceUpdate.js       │            │ src/InterfaceUpdate-Overlay.user.js│
+│ Daten, Regeln, Rechte        │ ─ Flüster- │ (Tampermonkey)                    │
+│ state.IniLeiste              │  nachricht→│ Darstellung und Bedienung         │
+│ Zugreihenfolge, Tokens, Bögen│ ← !leiste ─│ localStorage                      │
+└──────────────────────────────┘   im Chat  └───────────────────────────────────┘
+```
+
+- Die **Mod** ist die einzige Quelle der Wahrheit. Sie rechnet, prüft Rechte und entscheidet, was wer sehen darf.
+- Das **Browser-Skript** zeigt an und schickt Befehle. Es ändert nie selbst Spieldaten.
+- Beide sprechen nur über den Roll20-Chat, es gibt keinen eigenen Server. Format: `ROLL20_API.md`.
+
+## Mod (`src/InterfaceUpdate.js`)
+
+Ein Modul `InterfaceUpdate`, gegliedert in: Einstellungen (`CFG`), Daten lesen, Zeichnen, Marker, Verbindung zum Browser-Skript, Zugwechsel, TP und Konzentration, Rettungswürfe, Todesrettung, Aktionen, Flächenschaden, Heiltränke, eigene Figuren, Initiative, Befehle, Journal, Beute, Kalender, Einstellungen mit Erklärung.
+
+**Ablauf:** `on('ready')` → `initState()` → `tidy()` → `clear()` (löscht alte, selbst erzeugte Objekte) → Ereignisse anmelden → jede Sekunde und nach jedem Befehl `safeDraw()`.
+
+`safeDraw()` führt die Schritte aus `STEPS` nacheinander aus: Runde, Konzentration, Todesrettung, Verstärkung, Kamera, Marker, Browser, Fehlendes Skript. Jeder Schritt ist einzeln abgesichert, ein Fehler hält die anderen nicht auf. Derselbe Fehler wird höchstens einmal pro Minute gemeldet.
+
+| Funktion | Aufgabe |
+|---|---|
+| `readModel(full)` | baut die Liste für die Leiste, `full = true` mit Verdeckten (nur SL) |
+| `trackRound()` | erkennt Zugwechsel an der Reihenfolge, auch bei den Roll20-Pfeilen |
+| `syncOverlay()` | sendet nur, wenn sich für SL oder Spieler etwas geändert hat |
+| `onChat()` | alle Befehle; Spielerbefehle stehen vor der SL-Prüfung, der Rest dahinter |
+| `remindScript()` | meldet nach 45 Sekunden, wem das Browser-Skript fehlt |
+
+**Zeichnen auf der Karte:** nur noch der Marker um das Token am Zug. Ein öffentlicher Marker (`pub`) liegt auf der eingestellten Ebene, ein zweiter (`gm`) auf der SL-Ebene, wenn ein Verdeckter dran ist. Animierte WebM drehen sich selbst und kosten keine Schreibzugriffe.
+
+## Browser-Skript (`src/InterfaceUpdate-Overlay.user.js`)
+
+Abgeschirmte Bereiche (Shadow DOM), damit sich Roll20 und das Skript beim Aussehen nicht stören:
+
+| Element | Inhalt |
+|---|---|
+| `#inileiste-overlay` | Leiste, Journal, Einstellungen, Hinweise |
+| `#iu-ansicht` | neue Oberfläche (Werkzeuge, Ebenen, Seitenleiste, Zoom) |
+| `#iu-schalter` | Augen-Knopf |
+| `#iu-tipp` | Beschriftung beim Überfahren |
+
+**Ablauf:** `begin()` → `start()` wartet auf den Chat → `startView()` → `MutationObserver` auf `#textchat` → nach 3 Sekunden `verbinden` → ab dann hält eine stille Meldung alle 2 Minuten die Verbindung.
+
+**Ansichten** (`prefs.view`): `roll20` Roll20 mit Leiste · `leiste` nur Leiste · `karte` nur Karte · `ohne` Roll20 ohne Leiste · `neu` neues Interface. F8 wechselt, zweimal Umschalt+F8 setzt die eigene Ansicht zurück. Die neue Oberfläche bedient die Originalknöpfe von Roll20 im Hintergrund, sie ersetzt keine Roll20-Logik.
+
+**Bildschirm ↔ Karte:** Roll20 bietet dafür keine Schnittstelle. `solveView()` vergleicht die Bildschirmposition der Token-Anzeigen mit den Kartenkoordinaten der Tokens und lässt sie über Zoom und Ausschnitt abstimmen. Ohne Tokens auf der Seite geht es nicht, dann zeigt die Mod den normalen Roll20-Ping.
+
+**Speicher im Browser:** `localStorage['inileiste-einstellungen']`, nur Ansicht und Tasten der Person.
+
+## Sicherheit
+
+- **Schlüssel:** Beim Verbinden schickt der Browser eine Zufallszahl. Die Mod antwortet mit einem 16-stelligen Schlüssel für diesen Spieler. Danach nimmt das Skript nur Nachrichten mit diesem Schlüssel an. So kann niemand durch getippten Text eine falsche Leiste zeigen.
+- **Namensgleichheit:** Roll20 flüstert nach Namen. Heißt jemand oder eine Figur wie die SL, geht es über `/w gm`.
+- **Filterung in der Mod:** Verdecktes, SL-Einträge und Token-IDs verlassen die Mod nur in Richtung SL.
+- **Grenzen im Spielspeicher:** 1500 Journal-Einträge, 2 Millionen Zeichen, 400 Beutestücke, 6000 Zeichen je Eintrag.
+
+## Tests
+
+| Datei | Prüft | Bricht bei Fehler ab |
+|---|---|---|
+| `tests/mod.test.js` | Mod in nachgebauter Sandbox, Jumpgate und alter Tisch (rund 2 Minuten) | ja |
+| `tests/overlay_basis.py` | Leiste, Pointer, Ping, Journal | ja |
+| `tests/overlay_ansichten.py` | Ansichten, neue Oberfläche, Einstellungen | ja |
+| `tests/overlay_kampf.py` | Aktionen, Flächenschaden, Beute, Kalender | ja |
+| `tests/mod.audit.js` | Leerlauf, Geheimnisverrat, Robustheit | nein, Ausgabe lesen |
+| `tests/overlay_sicherheit.py <Skript>` | Fälschungen, Wachstum des Chats | nein, Ausgabe lesen |
+
+Sollwerte der letzten beiden: „per Name verschickt? false“, „trotzdem aktualisiert? true“, „Unbehandelte Fehler: 0“, „beide Fassungen erhalten? true“, alle „Fälschung angenommen? False“, Leerlauf der Mod unter etwa 1 ms je Sekunde, rund 28 Chat-Elemente nach 3000 Pointer-Nachrichten.
+
+## Bekannte Schwächen
+
+- Das Browser-Skript hängt an Element-Namen von Roll20 (Liste in `ROLL20_API.md`). Ändert Roll20 sie, fallen Teile aus.
+- Beide Teile sind große Einzeldateien, weil Roll20 und Tampermonkey das so am einfachsten aufnehmen.
