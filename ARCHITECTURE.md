@@ -92,6 +92,7 @@ Abgeschirmte Bereiche (Shadow DOM), damit sich Roll20 und das Skript beim Ausseh
 | `tests/overlay_gegner.py` | Fenster der Gegnerbögen | ja |
 | `tests/mod.audit.js [Mod]` | Leerlauf, Geheimnisverrat, Robustheit | ja |
 | `tests/overlay_speichern.py` | Speichern ohne Bestätigung, Anmelden nach langer Pause (`SKRIPT=Pfad` prüft eine andere Fassung) | ja |
+| `tests/umzug.test.js`, `tests/umzug_helfer.py` | Werkzeug für den Datenumzug, nicht Teil von Interface Update | ja |
 | `tests/overlay_sicherheit.py [Skript]` | Schlüsselaustausch, Fälschungen, Wachstum des Chats | ja, Leerlauf nur als Ausgabe |
 
 `tests/welt.js` ist die nachgebaute Roll20-Welt, `tests/bruecke.py` die Gegenstelle zum Browser-Skript. Mit `MOD=/pfad/datei.js` laufen die Mod-Prüfungen gegen eine andere Fassung.

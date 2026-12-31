@@ -13,6 +13,7 @@
 |---|---|
 | `src/` | aktueller Code |
 | `medien/` | Icons, Marker und Bilder, sortiert |
+| `werkzeuge/` | einmalige Hilfen, zurzeit für den Datenumzug |
 | `tests/` | automatische Tests |
 | `archiv/` | alte Fassungen, nur zum Nachschlagen |
 

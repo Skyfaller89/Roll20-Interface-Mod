@@ -19,6 +19,7 @@ Diese Datei beschreibt immer nur den **aktuellen** Stand. Wer fertig ist, übers
 - **L1 bis L3 behoben**, Browser-Skript 9.6: `saveJot`, `jotShow`, `openJot`, `jotSame`, `quickNote`. **Die Mod ist unverändert 8.5.**
 - L4 dokumentiert und zurückgestellt (T19).
 - `TESTANLEITUNG.md` nach den Vorschlägen ergänzt, `DATENUMZUG.md` als Plan angelegt. Einzelheiten: `REVIEW_CLAUDE_6.md`.
+- **Werkzeug für den Datenumzug** (vom Nutzer beauftragt): `werkzeuge/Datenumzug.js` und `Umzug-Helfer.html`, getrennt von `src/`. Anleitung: `DATENUMZUG.md`. `src/` ist dabei unverändert geblieben.
 
 ## Zugriff der KI-Systeme
 
@@ -38,13 +39,14 @@ ChatGPT hat `HANDOVER.md`, `AGENTS.md` und `TASKS.md` gelesen und die Regeln akz
 | Nachbildung (`npm test`), 31.12.2026, Mod 8.5 / Browser-Skript 9.6 | Exit 0, Jumpgate und alter Tisch |
 | Neue Prüfungen L1 bis L3 gegen 9.5 | fallen durch wie erwartet |
 | Umstieg 7.0 → 8.5 und zurück, kleiner Beispielstand | Inhalte gleich, beide Tischarten |
+| Datenumzug (`npm run test:umzug`), Ausgang 7.0 von `main`, Kopie mit anderen Kennungen, Wechsel auf 8.5 und Rückweg | bestanden, beide Tischarten |
 | Bogen 2014 und 2024 | nur nachgebildet, nicht mit echten Bögen |
 | Echtes Roll20 | 7.0 / 8.0 läuft bei SL und Mitspieler. **8.5 / 9.6 wurde dort noch nicht ausprobiert.** |
 
 ## Nächster Schritt
 
 1. Der Nutzer testet in einer Spielkopie nach `TESTANLEITUNG.md` (T7).
-2. Er entscheidet über das Hilfsskript für den Datenumzug (T18).
+2. Er prüft den Datenumzug in einer zweiten Kopie nach `DATENUMZUG.md` (T18).
 3. Beide KIs werten die Ergebnisse aus. Keine weitere breite Prüfrunde ohne konkreten Anlass.
 
 ## Offene Fragen

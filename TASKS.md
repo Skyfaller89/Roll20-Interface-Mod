@@ -9,7 +9,7 @@ Status: `offen` · `in Arbeit (KI, Datum)` · `wartet auf Nutzer` · `erledigt`
 | T1 | Ergebnisse des Praxistests sammeln (Liste unten) | wartet auf Nutzer |
 | T2 | Zeit-Funktion: Kalender oder Zug-Timer, was soll anders werden? | wartet auf Nutzer |
 | T7 | Praxistest: Mod 8.5 / Browser-Skript 9.6 in einer Spielkopie nach `TESTANLEITUNG.md`, Ergebnisse unten eintragen | wartet auf Nutzer |
-| T18 | Datenumzug: Hilfsskript zum Sichern und Einspielen erlauben? Plan in `DATENUMZUG.md` | wartet auf Nutzer |
+| T18 | Datenumzug in einer eigenen Kopie prüfen nach `DATENUMZUG.md`, Ergebnis des Vergleichs melden. Das Werkzeug ist fertig (`werkzeuge/`) | wartet auf Nutzer |
 
 ### Ergebnisse des Praxistests zu T7 (nur echtes Roll20)
 

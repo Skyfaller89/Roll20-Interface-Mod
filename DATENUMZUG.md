@@ -1,34 +1,64 @@
-# Umzug der echten Spieldaten von 7.0 auf die neue Fassung
+# Datenumzug: echte Spieldaten in einer Kopie prüfen
 
-Stand: 31.12.2026 · **Plan, noch nichts gebaut und nichts freigegeben** · Grundlage: M1 bis M6 in `GEGENPRUEFUNG_CHATGPT_6.md`
+Stand: 31.12.2026 · Werkzeug vom Projektleiter beauftragt (T18) · nur in der Nachbildung geprüft
 
-Journal, Beute, Kalender, Zustände und Marker liegen in `state.IniLeiste`. Der Praxistest T7 mit Testdaten zeigt nicht, ob genau diese Daten den Wechsel überstehen. Das ist eine eigene Voraussetzung für die Freigabe.
+Der Test beantwortet eine Frage: Überstehen Journal, Beute, Kalender, Zustände und Marker der echten Kampagne den Wechsel von Mod 7.0 auf 8.5?
 
-## Was schon geprüft ist, nur Nachbildung
+## Vorher lesen
 
-Ein kleiner Beispielstand (öffentliche und geheime Notiz, Münzen, verdeckte Beute, Zustand mit Dauer, Kalender) wurde mit 7.0 angelegt, mit 8.5 gestartet und danach wieder mit 7.0. In beiden Richtungen und Tischarten blieben die Inhalte gleich, ohne Fehlermeldung. Für alle echten Daten ist das kein Beweis.
+- Am **PC** machen, **nach** dem Spielabend, wenn alle Spieler offline sind. Jedes Speichern eines Mod-Skripts startet die Mods neu.
+- Im Original wird **nur gelesen**. Eingespielt wird ausschließlich in der Kopie.
+- Die Dateien enthalten dein **SL-Journal**. Nicht an Spieler geben, nicht in einen Chat oder zu GitHub laden, auch nicht zu Claude oder ChatGPT.
+- Diese Kopie nur für dich, **ohne Mitspieler**. Für den Praxistest T7 eine eigene Kopie nehmen.
 
-## Schritte
+## Teil 1 · Sichern, im Original
 
-| Nr. | Schritt | Wer | Weiter nur, wenn |
-|---|---|---|---|
-| M1 | Spielabend beendet, alle offline. Kopie anlegen. In der Kopie nur nachsehen, ob Mods **und** Spieldaten mitkamen | Nutzer | Original bleibt auf 7.0 / 8.0 |
-| M2 | Sicherung von `state.IniLeiste` aus dem Original in eine Datei beim Nutzer, mit Länge und Prüfsumme | Nutzer, Werkzeug von Claude | Sicherung vollständig |
-| M3 | Kennungen vergleichen: Figuren, Seiten, Spieler und Handouts können in der Kopie andere Nummern haben | Claude, Nutzer | alles eindeutig zugeordnet oder bewusst ausgeklammert |
-| M4 | Daten in eine Wegwerfkopie laden, zuerst mit 7.0 prüfen | Nutzer | Einträge, Münzen und Kalender stimmen |
-| M5 | In der Kopie auf die neue Fassung wechseln, vorher und nachher vergleichen, mit Spielerkonto auf Geheimes prüfen | Nutzer | nichts fehlt, nichts Geheimes sichtbar |
-| M6 | Rückweg in der Kopie üben: alte Skripte **und** gesicherte Daten | Nutzer | Stand wie vorher |
+1. Mod-Skripte öffnen, neues Skript anlegen, `Datenumzug.js` einfügen, speichern. Interface Update bleibt eingeschaltet.
+2. Im Chat `!umzug pruefen` eingeben. Die Zahlen sollten zu eurem Spiel passen.
+3. `!umzug sichern` eingeben. Die Sicherung steht jetzt in der Mod-Konsole auf der Seite der Mod-Skripte.
+4. Alles aus der Konsole kopieren, `Umzug-Helfer.html` mit Doppelklick öffnen, einfügen, „Übernehmen“. Fehlt etwas, nennt der Helfer den Befehl zum Nachholen.
+5. Wird das Feld grün, **beide Dateien speichern**.
+6. Das Skript „Datenumzug“ im Original wieder löschen.
 
-Erst danach wird über die echte Kampagne entschieden, mit frischer Sicherung.
+## Teil 2 · Einspielen und wechseln, in der Kopie
 
-## Regeln
+1. Das Spiel kopieren und eindeutig benennen, zum Beispiel „UMZUG Testkopie“.
+2. In der **Kopie** ein Handout mit genau diesem Namen anlegen: `UMZUG TESTKOPIE`. Ohne dieses Handout schreibt das Werkzeug nichts. **Im Original nie anlegen.**
+3. In der Kopie Interface Update ausschalten, falls es mitkopiert wurde. Dann ein neues Skript mit dem Inhalt von `Einspielen-….js` anlegen.
+4. `!umzug vorschau` eingeben. Es zeigt, was gesichert ist und ob alle Figuren, Seiten und Spieler gefunden wurden. Ganz unten steht der Befehl zum Einspielen.
+5. Diesen Befehl eingeben und eine halbe Minute warten.
+6. Mod **7.0** einschalten, dann `!umzug vergleich`. Alles soll ✓ sein.
+7. Mod 7.0 durch **8.5** ersetzen (`InterfaceUpdate.js`), dann wieder `!umzug vergleich`. **Das ist das eigentliche Ergebnis.**
+8. Mit Browser-Skript 9.6 kurz ansehen: Journal, Beute, Kalender, Marker. Wenn möglich mit einem zweiten Konto prüfen, dass Spieler nichts Geheimes sehen.
 
-- Keine Spieldaten in den Chat des Spiels, zu GitHub, in KI-Chats oder in Handouts.
-- Nur `state.IniLeiste`, nie den Speicher anderer Mods.
-- `clients`, `keys` und `objs` nicht in die Kopie übernehmen. `tidy()` und `clear()` räumen beim Start auf und könnten sonst Fremdes treffen.
-- Jedes Speichern eines Mod-Skripts startet die Mods neu. Deshalb nie während eines Spiels.
-- Die alten Skripte allein sind keine Sicherung der Daten.
+## Teil 3 · Rückweg üben, in der Kopie
 
-## Offen, braucht die Zustimmung des Projektleiters
+1. Interface Update ausschalten.
+2. Den Befehl aus der Vorschau noch einmal eingeben, eine halbe Minute warten.
+3. Mod 7.0 einschalten, `!umzug vergleich`. Alles soll wieder ✓ sein.
 
-Für M2 bis M4 fehlt ein kleines, einmaliges Hilfsskript zum Sichern und Einspielen. Es wäre kein Teil von Interface Update und käme nicht in den Entwicklungszweig unter `src/`. Bringt die Kopie die Daten schon mit (M1), entfällt das Einspielen.
+## Was du mir schickst
+
+Nur die Ausgabe von `!umzug vergleich` nach Schritt 6, 7 und nach Teil 3, dazu die Vorschau, falls dort etwas offen ist. Der Vergleich enthält nur Zahlen, keine Inhalte. In der Vorschau können Namen von Figuren stehen.
+
+**Abbrechen und melden**, wenn etwas fehlt oder verändert ist, das du nicht selbst geändert hast.
+
+## Wenn etwas nicht passt
+
+| Meldung | Bedeutung |
+|---|---|
+| „mehrere passen“ | Es gibt mehrere gleiche Tokens. Das Werkzeug rät nicht. Mit `trotzdem` am Ende wird ohne diese Verweise eingespielt |
+| „nicht gefunden“ | Figur, Seite oder Spieler fehlt in der Kopie. Oft harmlos, zum Beispiel bei Spielern, die der Kopie nicht beigetreten sind |
+| Ein Marker liegt doppelt auf der Karte | Er wurde mitkopiert und gehört zu keiner Mod mehr. In der Kopie von Hand löschen |
+
+## Danach
+
+Ist alles ✓, ist das Kriterium „Umzug der echten Spieldaten“ erfüllt. Die echte Kampagne wird erst nach deiner Freigabe umgestellt, mit einer frischen Sicherung direkt davor. Das Einspielen ins Original ist mit diesem Werkzeug bewusst nicht vorgesehen und muss vorher besprochen werden.
+
+## Für die KI-Systeme
+
+- `werkzeuge/Datenumzug.js` ist eigenständig, kein Teil von Interface Update. `Umzug-Helfer.html` entsteht mit `node werkzeuge/bauen.js` und enthält das Skript.
+- Gesichert wird `state.IniLeiste` ohne `clients` und `keys`. `objs` des Originals wird beim Einspielen weggelassen, weil `clear()` diese Objekte sonst löscht.
+- Verweise: gleiche Kennung = gleiches Objekt. Sonst nur bei genau einem Treffer in allen Merkmalen.
+- Tests: `npm run test:umzug`. Mit `ALT=/pfad/zur/7.0.js node tests/umzug.test.js` beginnt der Umzug bei der echten 7.0. So ausgeführt am 31.12.2026, beide Tischarten bestanden.
+- Unbekannt: ob Roll20 beim Kopieren Kennungen und `state` behält, wie viele Zeilen die Mod-Konsole zeigt und wie groß ein Skript sein darf.

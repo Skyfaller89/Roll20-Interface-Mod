@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Umzug-Helfer für Interface Update</title>
+<style>
+body{font:16px/1.5 system-ui,sans-serif;max-width:760px;margin:auto;padding:20px;background:#162024;color:#e8eef0}
+h1{font-size:24px}h2{font-size:18px;margin-top:28px}
+textarea{width:100%;box-sizing:border-box;height:170px;background:#0f181b;color:#e8eef0;border:1px solid #6d7f85;border-radius:5px;padding:8px;font:12px/1.4 monospace}
+button{font:600 15px system-ui,sans-serif;padding:9px 16px;border:0;border-radius:5px;background:#dcb35c;color:#1b1608;margin:8px 8px 0 0;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+#stand{padding:12px 14px;border-radius:5px;background:#22323a;margin-top:14px;white-space:pre-line}
+#stand.gut{background:#1f4a33}#stand.schlecht{background:#5a2626}
+code{background:#0f181b;padding:2px 6px;border-radius:3px}
+</style>
+</head>
+<body>
+<h1>Umzug-Helfer</h1>
+<p>Läuft nur auf diesem Rechner und schickt nichts ins Internet. Die Dateien enthalten dein SL-Journal: nicht an Spieler geben, nicht hochladen.</p>
+<h2>1. Einfügen</h2>
+<p>Den Text aus der Mod-Konsole hier einfügen. Andere Zeilen dazwischen stören nicht, mehrmals einfügen geht auch. Eine früher gespeicherte Sicherung kannst du als Datei öffnen.</p>
+<textarea id="feld" aria-label="Text aus der Mod-Konsole" placeholder="UMZUG1:…"></textarea>
+<button id="dazu">Übernehmen</button>
+<label>oder Datei: <input id="datei" type="file" accept=".txt"></label>
+<div id="stand" role="status">Noch nichts eingefügt.</div>
+<h2>2. Speichern</h2>
+<button id="txt" disabled>Sicherung speichern</button>
+<button id="js" disabled>Skript zum Einspielen speichern</button>
+<p>Die Sicherung gut aufheben. Das Skript kommt nur in die Testkopie.</p>
+<script id="werkzeug">/*WERKZEUG*/</script>
+<script>
+(() => {
+  'use strict';
+  const el = (id) => document.getElementById(id);
+  const D = Datenumzug;
+  let teile = new Map(); let kennung = ''; let anzahl = 0; let fertig = '';
+  const zeige = (t, art = '') => { el('stand').textContent = t; el('stand').className = art; };
+  const luecken = () => {
+    const out = [];
+    for (let i = 1; i <= anzahl; i += 1) {
+      if (teile.has(i)) continue;
+      const last = out[out.length - 1];
+      if (last && last[1] === i - 1) last[1] = i; else out.push([i, i]);
+    }
+    return out;
+  };
+  const nimm = (roh) => {
+    const text = roh.replace(/\s+/g, '');
+    const neu = [...text.matchAll(/UMZUG1:(\w+):(\d+):(\d+):(\w+):([\w-]*):ENDE/g)];
+    if (!neu.length) { zeige('Darin steckt kein vollständiges Teil einer Sicherung.', 'schlecht'); return; }
+    const ids = new Set(neu.map((m) => m[1]));
+    const letzte = neu[neu.length - 1][1];
+    if (letzte !== kennung) { teile = new Map(); kennung = letzte; }
+    fertig = '';
+    let kaputt = 0;
+    neu.filter((m) => m[1] === kennung).forEach((m) => { if (D.pruef(m[5]) !== m[4]) kaputt += 1; else { teile.set(Number(m[2]), m[5]); anzahl = Number(m[3]); } });
+    el('feld').value = '';
+    const l = luecken();
+    const hinweis = `${ids.size > 1 ? 'Es waren mehrere Sicherungen dabei, die letzte zählt.\n' : ''}${kaputt ? `${kaputt} Teile waren beschädigt.\n` : ''}`;
+    if (!anzahl) { zeige(`${hinweis}Bitte noch einmal sichern.`, 'schlecht'); }
+    else if (l.length) zeige(`${hinweis}${teile.size} von ${anzahl} Teilen da. Zum Nachholen im Chat eingeben:\n${l.slice(0, 5).map((x) => `!umzug sichern ${x[0]}-${x[1]}`).join('\n')}`);
+    else {
+      try {
+        const t = `${kennung}.${Array.from({ length: anzahl }, (_, i) => teile.get(i + 1)).join('')}`;
+        const o = D.auspacken(t); const z = D.zahlen(o.state);
+        fertig = t;
+        zeige(`${hinweis}Sicherung ${kennung} ist vollständig und geprüft.\n${z.eintraege} Journal-Einträge (${z.geheim} nur SL), ${z.gegenstaende} Gegenstände\n${z.muenzen}\nVergleiche das kurz mit dem Spiel.`, 'gut');
+      } catch (e) { zeige(`${hinweis}${e.message}`, 'schlecht'); }
+    }
+    el('txt').disabled = el('js').disabled = !fertig;
+  };
+  const speichere = (name, inhalt) => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([inhalt], { type: 'text/plain' }));
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  };
+  el('dazu').addEventListener('click', () => nimm(el('feld').value));
+  el('datei').addEventListener('change', async (e) => { if (e.target.files[0]) nimm(await e.target.files[0].text()); e.target.value = ''; });
+  el('txt').addEventListener('click', () => speichere(`Sicherung-${kennung}.txt`, D.zeilen(fertig).join('\n')));
+  el('js').addEventListener('click', () => speichere(`Einspielen-${kennung}.js`, el('werkzeug').textContent.trim().replace("const DATEN = '';", () => `const DATEN = '${fertig.match(/.{1,2000}/g).join("'\n    + '")}';`)));
+})();
+</script>
+</body>
+</html>

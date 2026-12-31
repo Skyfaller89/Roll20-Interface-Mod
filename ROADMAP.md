@@ -10,7 +10,7 @@ Stand: 31.12.2026 · Grundlage: Auftrag „Stabilisierung und Feature-Freeze“ 
 |---|---|---|
 | 1 | K1 bis K7 beheben (Mod 8.5, Browser-Skript 9.5) | **erledigt**, von ChatGPT bestätigt |
 | 2 | Qualitätssicherung und Gegenprüfung durch ChatGPT | **umgesetzt**: Gegenprüfung 6 liegt vor, L1 bis L3 behoben (Browser-Skript 9.6), L4 zurückgestellt. Keine weitere breite Prüfrunde ohne Anlass |
-| 3 | Praxistest im echten Roll20, in einer Kopie der Kampagne | **bereit** (`TESTANLEITUNG.md`), nicht begonnen. Datenumzug als eigener Plan (`DATENUMZUG.md`) |
+| 3 | Praxistest im echten Roll20, in einer Kopie der Kampagne | **bereit** (`TESTANLEITUNG.md`), nicht begonnen. Datenumzug: Werkzeug fertig, Prüfung offen (`DATENUMZUG.md`) |
 | 4 | Technische Optimierung nach Messwerten: Leerlauf (T5), Tests auf GitHub (T6), Speicher, Nachrichten, Bogenabfragen, Seitenzugriffe, Ladezeit | wartet auf Phase 3 |
 | 5 | Stabile Basisversion, danach erst `main` | wartet auf Phase 4 und die Freigabe des Projektleiters |
 | 6 | Funktionaler Ausbau, der Feature-Freeze endet | wartet auf Phase 5 |

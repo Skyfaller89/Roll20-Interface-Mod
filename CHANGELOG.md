@@ -8,6 +8,10 @@ Mod und Browser-Skript zählen getrennt. Bis 4.x hieß das Projekt „IniLeiste�
 
 Keine neuen Funktionen bis zur stabilen Basisversion. Phasen: Korrektur K1 bis K7 (umgesetzt) → Gegenprüfung (läuft) → Praxistest → Optimierung → Basisversion → Ausbau. Einzelheiten: `ROADMAP.md`.
 
+### Werkzeug Datenumzug 1.0 (gleicher Zweig, kein Teil von Interface Update)
+
+Sichert die Spieldaten und spielt sie in eine Testkopie ein, um den Wechsel auf 8.5 mit echten Daten zu prüfen. `werkzeuge/`, Anleitung in `DATENUMZUG.md`, Prüfung mit `npm run test:umzug`.
+
 ### Browser-Skript 9.6 (gleicher Zweig, Mod bleibt 8.5)
 
 Aus der sechsten Gegenprüfung von ChatGPT. Nur das Browser-Skript aktualisieren.
