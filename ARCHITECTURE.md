@@ -34,7 +34,7 @@ Ein Modul `InterfaceUpdate`, gegliedert in: Einstellungen (`CFG`), Daten lesen, 
 | `onChat()` | alle Befehle; Spielerbefehle stehen vor der SL-Prüfung, der Rest dahinter |
 | `remindScript()` | meldet nach 45 Sekunden, wem das Browser-Skript fehlt |
 
-**Gegnerbögen:** Das Browser-Skript fragt mit `bogen` nach den NSC, deren Bogen im SL-Modell unter `who[].c` steht. `readFoe()` liest `sheet2014()` (einzelne Attribute) oder `sheet2024()` (Attribut `store`, Angriffe und RK bevorzugt über `getSheetItem`) und liefert für beide dieselbe Form. Höchstens vier Bögen und insgesamt vier `getSheetItem`-Abfragen laufen gleichzeitig (`limiter`). `foeGen` zählt Änderungen je Bogen, Gelesenes gilt nur bei gleicher Zahl davor und danach. Nicht lesbare Werte sind `null`, nie geraten. Jeder Wurf nennt die Prüfsumme `rev` des angezeigten Bogens; passt sie nicht mehr, wird neu geladen statt gewürfelt. Nur die SL darf fragen und würfeln, geprüft vor und nach dem Lesen. Angezeigt wird in `showFoes()`, der Zustand des Fensters liegt in den persönlichen Einstellungen.
+**Gegnerbögen:** Das Browser-Skript fragt mit `bogen` nach den NSC, deren Bogen im SL-Modell unter `who[].c` steht. `readFoe()` liest `sheet2014()` (einzelne Attribute) oder `sheet2024()` (Attribut `store`, Angriffe und RK bevorzugt über `getSheetItem`) und liefert für beide dieselbe Form. Höchstens vier Bögen werden gleichzeitig gelesen (`limiter`). `getSheetItem` läuft über eine eigene Warteschlange (`nextAsk`): höchstens vier offene Abfragen für Gegnerbögen, vier weitere für Würfe der Spieler. Abbrechen geht nicht, deshalb zählen auch aufgegebene mit, bis sie antworten oder 60 Sekunden alt sind. `foeGen` zählt Änderungen je Bogen, Gelesenes gilt nur bei gleicher Zahl davor und danach. Nicht lesbare Werte sind `null`, nie geraten. Jeder Wurf nennt die Prüfsumme `rev` des angezeigten Bogens; passt sie nicht mehr, wird neu geladen statt gewürfelt. Nur die SL darf fragen und würfeln, geprüft vor und nach dem Lesen. Angezeigt wird in `showFoes()`, der Zustand des Fensters liegt in den persönlichen Einstellungen.
 
 **Zustände von NSC:** `fxOpen(tok)` entscheidet für Leiste und Statussymbol, ob Spieler sie sehen. Offen ist nur, was die SL am Token freigegeben hat (`fxSee`), oder eine sicher erkannte Spielerfigur. Eine allgemeine Freigabe gibt es nicht. Alles, was einen Zustand verraten könnte, muss `fxOpen` fragen, auch Aufforderungen und Ergebnisse (`checkConcentration`, `rollConc`, `asksFor`).
 
@@ -68,7 +68,8 @@ Abgeschirmte Bereiche (Shadow DOM), damit sich Roll20 und das Skript beim Ausseh
 ## Sicherheit
 
 - **Schlüssel:** Beim Verbinden schickt der Browser eine Zufallszahl. Die Mod antwortet mit einem 16-stelligen Schlüssel für diesen Spieler. Danach nimmt das Skript nur Nachrichten mit diesem Schlüssel an. So kann niemand durch getippten Text eine falsche Leiste zeigen.
-- **Namensgleichheit:** Roll20 flüstert nach Namen. Heißt jemand oder eine Figur wie die SL, geht es über `/w gm`. Ist ein Spieler verwechselbar, liefert `address()` nichts und die Zustellung pausiert, bis der Name eindeutig ist. `hold()` merkt vor, wem etwas fehlt; danach kommen Schlüssel, Leiste und Journal neu, keine alten Einzelnachrichten.
+- **Nichts doppelt speichern:** Das Browser-Skript wiederholt unbestätigten Inhalt mit derselben Kennung (`sendSafe`). Die Mod merkt sich je Spieler die letzten 20 erledigten Vorgänge (`done`) und bestätigt sie nur noch einmal.
+- **Namensgleichheit:** Roll20 flüstert nach Namen. Heißt jemand oder eine Figur wie die SL, geht es über `/w gm`. Ist ein Spieler verwechselbar, liefert `address()` nichts und die Zustellung pausiert, bis der Name eindeutig ist. `hold()` merkt vor, wem etwas fehlt; danach kommen Schlüssel, Leiste und Journal neu, keine alten Einzelnachrichten. Höchstens zwölf Tabs je Spieler warten auf den Schlüssel, das Browser-Skript meldet sich einmal je Minute neu.
 - **Vor dem Schlüssel** nimmt das Skript keinerlei Nutzdaten an. Nach einem Schlüsselwechsel gilt nur noch der neue.
 - **Seiten:** Leiste, Pointer, Ping und Markierungen richten sich nach der Seite des jeweiligen Spielers. Nebel und Sichtlinien berücksichtigt die Mod nicht.
 - **Nummern:** Spieler bekommen eigene, lückenlose Nummern für Journal, Beute, Figuren und Pakete, damit fehlende Nummern nichts verraten.
@@ -86,6 +87,7 @@ Abgeschirmte Bereiche (Shadow DOM), damit sich Roll20 und das Skript beim Ausseh
 | `tests/overlay_kampf.py` | Aktionen, Flächenschaden, Beute, Kalender | ja |
 | `tests/overlay_gegner.py` | Fenster der Gegnerbögen | ja |
 | `tests/mod.audit.js [Mod]` | Leerlauf, Geheimnisverrat, Robustheit | ja |
+| `tests/overlay_speichern.py` | Speichern ohne Bestätigung, Anmelden nach langer Pause (`SKRIPT=Pfad` prüft eine andere Fassung) | ja |
 | `tests/overlay_sicherheit.py [Skript]` | Schlüsselaustausch, Fälschungen, Wachstum des Chats | ja, Leerlauf nur als Ausgabe |
 
 `tests/welt.js` ist die nachgebaute Roll20-Welt, `tests/bruecke.py` die Gegenstelle zum Browser-Skript. Mit `MOD=/pfad/datei.js` laufen die Mod-Prüfungen gegen eine andere Fassung.

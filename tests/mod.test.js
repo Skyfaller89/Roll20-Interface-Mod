@@ -22,7 +22,7 @@ setO([{id:A.id,pr:21},{id:H.id,pr:19},{id:B.id,pr:15},{id:C.id,pr:9},{id:'-1',cu
 const all=()=>Object.values(objs).slice(base);const made=()=>all().filter(o=>o.a.layer&&o.a.layer!=='gmlayer');const gmo=()=>all().filter(o=>o.a.layer==='gmlayer'&&!o.a.name);
 ev['change:campaign:turnorder'].forEach(f=>f());await wait(700);
 assert.equal(made().filter(o=>o.a._type!=='pathv2'&&o.a._type!=='path').length,0,'nichts ausser dem Marker auf der Karte');assert.equal(made().length,1);assert.equal(VS(),'21,15,9,1');assert.equal(VS(1),'21,19,15,9,1');
-assert(chat.some(m=>/Interface Update 8\.3 läuft/.test(m)));
+assert(chat.some(m=>/Interface Update 8\.4 läuft/.test(m)));
 const ringO=()=>made().filter(o=>(o.a.points||o.a.path||'').length>400||/images\/77\//.test(o.a.imgsrc||''));
 const cx=o=>o.a.x??o.a.left;
 assert.equal(ringO().length,1);assert(cx(ringO()[0])===700);
@@ -125,7 +125,7 @@ say('!leiste flaeche 28 kein 0','gm',sel(h2));await wait(20);assert.equal(h2.a.b
 const n=chat.length;say('!leiste verbinden still <b>x',P.id);assert(!chat.slice(n).some(m=>m.includes('INIKEY1')));P.a._displayname='s"L ';say('!leiste verbinden',G.id);assert(chat.filter(m=>m.includes(S1.keys[G.id])).at(-1).startsWith('/w gm INILEISTE1'));P.a._displayname=pn;say('!leiste verbinden',G.id);assert(chat.filter(m=>m.includes(S1.keys[G.id])).at(-1).startsWith('/w "SL" '));assert.notEqual(S1.keys[G.id],k);G.a._displayname=nm;}
 console.log("bis Beute");
 {let q=0;const put=(o,pid)=>{q++;ev['chat:message'].forEach(f=>f({type:'api',content:`!leiste j teil b${q} 1 1 ${encodeURIComponent(JSON.stringify({loot:o})).replace(/[!'()*~]/g,x=>'%'+x.charCodeAt(0).toString(16).toUpperCase())}`,playerid:pid}));};hero14.a.name='Haku';
-const box=n=>JSON.parse(decodeURIComponent(chat.filter(m=>m.startsWith('/w "'+n+'" INIJRN1')).at(-1).match(/INIJRN1:\d+:1:1:([\w%.-]+):/)[1])).loot;say('!leiste j lade',P.id);say('!leiste j lade',G.id);assert(box('Pia').names.includes('Haku'));
+const box=n=>JSON.parse(decodeURIComponent(chat.filter(m=>m.startsWith('/w "'+n+'" INIJRN1')&&m.includes('%22loot%22')).at(-1).match(/INIJRN1:\d+:1:1:([\w%.-]+):/)[1])).loot;say('!leiste j lade',P.id);say('!leiste j lade',G.id);assert(box('Pia').names.includes('Haku'));
 put({op:'geld',c:{gm:101,sm:7}},G.id);put({op:'geld',c:{gm:-500}},P.id);assert.equal(S1.loot.coins.gm,101);put({op:'teilen',n:4},P.id);assert.equal(JSON.stringify([S1.loot.coins.gm,S1.loot.coins.sm]),'[1,3]');assert(/25 GM, 1 SM/.test(pub().at(-1)));
 const rev=inb('Pia').jrev;put({op:'neu',n:'Klinge <b>x</b>',c:1,v:1},G.id);ev2();assert.equal(box('Pia').items.length,0);assert(!JSON.stringify(box('Pia')).includes('Klinge'));assert.equal(inb('Pia').jrev,rev,'Verdecktes meldet sich nicht');assert.equal(box('SL').items.length,1);const id1=box('SL').items[0].i;for(let n=0;n<6;n++){put({op:'gib',i:n,to:'Haku'},P.id);put({op:'zeigen',i:n},P.id);}assert.equal(S1.loot.items[0].to,'');assert(S1.loot.items[0].v);put({op:'zeigen',i:id1},G.id);assert.equal(box('Pia').items.length,1);
 put({op:'neu',n:'Heiltrank',c:5},P.id);const h=box('Pia').items[1];put({op:'gib',i:h.i,to:'Haku',c:2},P.id);assert.equal(box('Pia').items.filter(x=>x.n==='Heiltrank').map(x=>x.c+x.to).join(),'3,2Haku');put({op:'gib',i:h.i,to:'Haku',c:1},P.id);assert.equal(box('Pia').items.filter(x=>x.n==='Heiltrank').map(x=>x.c+x.to).join(),'2,3Haku');put({op:'weg',i:h.i},P.id);assert.equal(box('Pia').items.length,2);

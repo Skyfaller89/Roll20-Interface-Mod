@@ -1,6 +1,6 @@
 {
   "name": "interface-update",
-  "version": "9.3.0",
+  "version": "9.4.0",
   "private": true,
   "description": "Roll20-Erweiterung: Mod und Browser-Skript",
   "scripts": {
@@ -8,7 +8,7 @@
     "lint": "eslint src/InterfaceUpdate-Overlay.user.js && eslint --no-eslintrc -c .eslintrc.mod.json src/InterfaceUpdate.js",
     "test:mod": "node tests/mod.test.js",
     "test:audit": "node tests/mod.audit.js",
-    "test:ui": "python3 tests/overlay_basis.py && python3 tests/overlay_ansichten.py && python3 tests/overlay_kampf.py && python3 tests/overlay_gegner.py && python3 tests/overlay_sicherheit.py",
+    "test:ui": "python3 tests/overlay_basis.py && python3 tests/overlay_ansichten.py && python3 tests/overlay_kampf.py && python3 tests/overlay_gegner.py && python3 tests/overlay_sicherheit.py && python3 tests/overlay_speichern.py",
     "test": "npm run check && npm run lint && npm run test:mod && npm run test:sicherheit && npm run test:audit && npm run test:ui",
     "test:sicherheit": "node tests/mod.sicherheit.test.js"
   },

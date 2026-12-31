@@ -86,7 +86,7 @@ Geflüstert, im Chat ausgeblendet. Alle außer `INIKEY1` enden mit `K<Schlüssel
 
 **`foe`:** `i` Bogen, `none` nicht lesbar, `v` Bogenfassung, `rev` Prüfsumme, `n` Name, `ty` Art, `ac`/`acx` RK, `hp`/`hpf` TP, `sp` Bewegung, `ab[6]` je `[Wert, Modifikator, Rettungswurf]`, `sk[]` Fertigkeiten, `vu` `re` `im` `ci` Abwehr, `se` Sinne, `la` Sprachen, `cr` HG, `sec[]` `{ t Überschrift, a[] { n, x Text, hit, hq Bonus nicht lesbar, dmg[] { d, t }, r } }`. `null` heißt: im Bogen nicht lesbar.
 
-Browser → Mod: `!leiste j teil <Kennung> <Teil> <Teile> <Daten>` für Texte und Beute, höchstens 40 Teile zu je 1500 Zeichen, unvollständige verfallen nach 60 Sekunden. Texte bestätigt die Mod mit `ok` oder `no`. Dazu `j lade` (höchstens alle 2 Sekunden), `sperre`, `frei`, `weg`, `pin`, `pinweg`, `quest`, `zeige` mit Nummer des Eintrags.
+Browser → Mod: `!leiste j teil <Kennung> <Teil> <Teile> <Daten>` für Texte und Beute, höchstens 40 Teile zu je 1500 Zeichen, unvollständige verfallen nach 60 Sekunden. Texte und Beute bestätigt die Mod mit `ok` oder `no`. Dieselbe Kennung mit demselben Inhalt wird nur noch einmal bestätigt, nicht noch einmal ausgeführt. Dazu `j lade` (höchstens alle 2 Sekunden), `sperre`, `frei`, `weg`, `pin`, `pinweg`, `quest`, `zeige` mit Nummer des Eintrags.
 
 ## Spielspeicher `state.IniLeiste`
 
@@ -98,6 +98,7 @@ Aktuelle Stufe: `ver: 13`. Vorgaben in `freshState()`, beschädigte Werte ersetz
 | `clients`, `keys` | angemeldete Browser und ihre Schlüssel (**geheim halten**) |
 | `effects`, `undo` | Zustände je Token, Verlauf fürs Zurückgehen (`was` Zustände vor dem Zugende) |
 | `marks` | je Token `{ want, set[] }`: Statussymbole, die von der Mod stammen |
+| `done` | je Spieler die letzten 20 erledigten Speichervorgänge `[Kennung, Prüfsumme]` |
 | `fxSee` | je Token `true`/`false`: Zustände für Spieler sichtbar. Ohne Eintrag verborgen |
 | `roundPub` | Runde aus Sicht aller Spieler zusammen |
 | `pages` | je Spielerseite `{ k, r, at, h }`: sichtbare Figur am Zug, Runde, Beginn des Zugs, festgehaltene Ansicht `{ list Zustände, u Haken }` während unbemerkter Züge |

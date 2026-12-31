@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Interface Update für Roll20
 // @namespace    inileiste
-// @version      9.3
-// @description  Feste Leiste mit Initiative, Heiltränken, Ansichten, neues Interface, Aktionen, Journal, Beute, Kalender, Pointer und Ping. Läuft nur zusammen mit der Mod Interface Update ab 8.3 im Spiel.
+// @version      9.4
+// @description  Feste Leiste mit Initiative, Heiltränken, Ansichten, neues Interface, Aktionen, Journal, Beute, Kalender, Pointer und Ping. Läuft nur zusammen mit der Mod Interface Update ab 8.4 im Spiel.
 // @match        https://app.roll20.net/editor
 // @match        https://app.roll20.net/editor/*
 // @run-at       document-idle
@@ -14,7 +14,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '9.3';
+  const VERSION = '9.4';
   if (typeof document === 'undefined') { // versehentlich als Roll20-Mod eingefügt
     log('FALSCHE DATEI: Das ist das Browser-Skript für Tampermonkey. Hier gehört InterfaceUpdate.js hinein.');
     return;
@@ -1284,13 +1284,10 @@
   const today = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; };
 
   const pack = (o) => encodeURIComponent(JSON.stringify(o)).replace(/[!'()*~]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
-  const sendPack = (o) => {
-    const parts = pack(o).match(/.{1,1500}/g);
-    const id = Math.random().toString(36).slice(2, 9);
-    return parts.every((x, i) => say(`!leiste j teil ${id} ${i + 1} ${parts.length} ${x}`)) && id;
-  };
   // Ein Entwurf gilt erst als gespeichert, wenn die Mod das bestätigt. done(true) = gespeichert, sonst bleibt der Text stehen.
   const saving = new Map();
+  // Ging nur die Bestätigung verloren, muss derselbe Inhalt mit derselben Kennung noch einmal gehen. Daran erkennt die Mod, dass er schon da ist.
+  const unsure = new Map(); // Inhalt -> { id, parts, at }
   const saved = (id, ok) => {
     const x = saving.get(id);
     if (!x) return;
@@ -1298,18 +1295,28 @@
     saving.delete(id);
     x.done(ok);
   };
-  const sendEntry = (o, done) => {
-    const id = sendPack({ ...o, d: today(), page: (pageNow() || {}).id });
-    if (!id) {
-      tell('Der Roll20-Chat ist nicht erreichbar. Dein Text ist noch da, bitte versuche es gleich noch einmal.', 6000);
+  const answered = (id, ok) => {
+    if (saving.has(id)) unsure.delete(saving.get(id).key);
+    saved(id, ok);
+  };
+  const sendSafe = (o, more, done) => {
+    const key = JSON.stringify(o);
+    const now = Date.now();
+    unsure.forEach((x, k) => { if (now - x.at > 1800000 || (unsure.size > 20 && !saving.has(x.id))) unsure.delete(k); });
+    const x = unsure.get(key) || { id: Math.random().toString(36).slice(2, 9), parts: pack({ ...o, ...more }).match(/.{1,1500}/g), at: now };
+    if (saving.has(x.id)) return; // ist gerade unterwegs
+    unsure.set(key, x);
+    if (!x.parts.every((t, i) => say(`!leiste j teil ${x.id} ${i + 1} ${x.parts.length} ${t}`))) {
+      tell('Der Roll20-Chat ist nicht erreichbar. Deine Eingabe ist noch da, bitte versuche es gleich noch einmal.', 6000);
       done(false);
       return;
     }
-    saving.set(id, { done, late: setTimeout(() => {
-      tell('Keine Antwort von der Mod. Dein Text ist noch da. Sieh im Journal nach, bevor du noch einmal speicherst.', 8000);
-      saved(id, false);
+    saving.set(x.id, { key, done, late: setTimeout(() => {
+      tell('Keine Antwort von der Mod. Deine Eingabe ist noch da. Schicke sie unverändert noch einmal ab, dann wird nichts doppelt angelegt.', 8000);
+      saved(x.id, false);
     }, 10000) });
   };
+  const sendEntry = (o, done) => sendSafe(o, { d: today(), page: (pageNow() || {}).id }, done);
 
   // Markierung setzen: nächster Klick auf die Karte bestimmt die Stelle
   let placing = null;
@@ -1478,7 +1485,7 @@
 
   // ---------- Gruppenbeute ----------
   // Die Eingabefelder bleiben stehen, wenn neue Daten kommen, damit beim Tippen nichts verloren geht
-  const sendLoot = (o) => sendPack({ loot: o });
+  const sendLoot = (o, done = () => {}) => sendSafe({ loot: o }, {}, done);
   const COINS = [['pm', 'Platin'], ['gm', 'Gold'], ['em', 'Elektrum'], ['sm', 'Silber'], ['km', 'Kupfer']];
   const lootUi = {};
   const buildLoot = () => {
@@ -1504,8 +1511,9 @@
       });
       if (bad) { bad.focus(); bad.select(); return; }
       if (!Object.values(c).some(Boolean)) { ui.put.gm.focus(); return; }
-      sendLoot({ op: 'geld', c });
-      COINS.forEach(([k]) => { ui.put[k].value = ''; });
+      // Erst leeren, wenn es angekommen ist, und nur, was seitdem niemand geändert hat
+      const typed = COINS.map(([k]) => [ui.put[k], ui.put[k].value]);
+      sendLoot({ op: 'geld', c }, (ok) => { if (ok) typed.forEach(([el, v]) => { if (el.value === v) el.value = ''; }); });
     };
     ui.heads = field('Personen', '', '');
     const share = small('Teilen durch', 'Münzen gleichmäßig verteilen', () => {
@@ -1521,9 +1529,11 @@
     ui.hide = box('Noch vor den Spielern verbergen');
     const add = () => {
       if (!ui.name.value.trim()) { ui.name.focus(); return; }
-      sendLoot({ op: 'neu', n: ui.name.value, c: Number(ui.count.value) || 1, x: ui.note.value, v: model.gm && ui.hide.el.checked ? 1 : 0 });
-      ui.name.value = ui.note.value = '';
-      ui.count.value = '1';
+      const typed = [[ui.name, ui.name.value, ''], [ui.note, ui.note.value, ''], [ui.count, ui.count.value, '1']];
+      sendLoot({ op: 'neu', n: ui.name.value, c: Number(ui.count.value) || 1, x: ui.note.value, v: model.gm && ui.hide.el.checked ? 1 : 0 }, (ok) => {
+        if (!ok) return;
+        typed.forEach(([el, v, empty]) => { if (el.value === v) el.value = empty; });
+      });
       ui.name.focus();
     };
     [ui.name, ui.count, ui.note].forEach((el) => el.addEventListener('keydown', (e) => { if (e.key === 'Enter') add(); }));
@@ -1659,8 +1669,8 @@
     if (o.cfg) { fillCfg(o.cfg); return; }
     if (o.foe) { readFoe(o.foe); return; }
     if (o.ok || o.no) {
-      if (o.no && saving.has(o.no)) tell('Nicht gespeichert. Dein Text ist noch da. Den Grund nennt der Chat.', 6000);
-      saved(o.ok || o.no, Boolean(o.ok));
+      if (o.no && saving.has(o.no)) tell('Nicht gespeichert. Deine Eingabe ist noch da. Den Grund nennt der Chat.', 6000);
+      answered(o.ok || o.no, Boolean(o.ok));
       return;
     }
     if (o.all) jr.list.clear();
@@ -2868,11 +2878,10 @@
     tell(`Interface Update ${VERSION}: verbinde mit der Mod …`);
     const connect = () => {
       if (connected) return;
-      if (tries >= 2) tell('Interface Update: Die Mod antwortet nicht. Bitte in Roll20 unter Mod-Skripte prüfen, ob InterfaceUpdate.js läuft.');
-      if (tries >= 8) return;
+      if (tries >= 2 && tries <= 8) tell('Interface Update: Die Mod antwortet nicht. Bitte in Roll20 unter Mod-Skripte prüfen, ob InterfaceUpdate.js läuft.');
       tries += 1;
       say(`!leiste verbinden neu ${nonce}`);
-      setTimeout(connect, 8000);
+      setTimeout(connect, tries < 8 ? 8000 : 60000); // danach selten, aber nie ganz aufgeben: Eine Pause kann länger dauern
     };
     setTimeout(connect, 3000);
     setInterval(() => { if (connected) say(`!leiste verbinden still ${nonce}`); }, 120000);

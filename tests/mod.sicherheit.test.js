@@ -490,6 +490,88 @@ const tests = {
     const open = []; let peak = 0; const w = setup({ sheet: (id, name) => new Promise((r) => { open.push({ r, name }); peak = Math.max(peak, open.length); }) }); w.join(w.G, w.P); const I = {}; for (let i = 0; i < 12; i += 1) I[`a${i}`] = { type: 'Attack', name: `A${i}`, shortID: `s${i}`, attack: { type: 'Melee' } }; w.attrs(w.ch[5], { store: { integrants: { integrants: I } } });
     w.say(`!leiste bogen ${w.ch[5].id}`, w.G.id); await wait(3); assert.equal(open.length, 4); w.say('!leiste initiative normal', w.P.id); await wait(3); assert.equal(open.length, 4); open.splice(0, 1)[0].r('7'); await wait(3); assert(open.some((x) => /^initiative/.test(x.name)), 'Wurf des Spielers kommt vor dem Rest des Bogens');
     for (let i = 0; i < 12; i += 1) { open.splice(0).forEach((x) => x.r('7')); await wait(2); } assert.equal(peak, 4); assert.deepEqual(w.foe(w.ch[5]).sec[0].a.map((x) => x.hit), Array(12).fill(7));
+  },
+  'J1: Zustaende aus Altstaenden bleiben nach dem Loeschen weg': () => {
+    // Spielstand, wie ihn 8.1 und 8.2 mitten in einem verdeckten Zug hinterlassen: Blind 1 abgelaufen, Taub 3 auf 2 gezaehlt
+    for (const [befehl, rest] of [['alle', []], ['Blind', ['Taub3']], ['Taub', ['Blind1']], ['', ['Taub3', 'Blind1']]]) for (const mitH of [true, false]) {
+      const w = setup({ vorher: ({ T, state, page, camp }) => {
+        const [a, b] = T; const f = T[5]; f.a.layer = 'gmlayer'; const o = [f, b, a]; camp.a.turnorder = JSON.stringify(o.map((t, i) => ({ id: t.id, pr: [29, 28, 30][i] })));
+        state.IniLeiste = { ver: 13, round: 1, roundPub: 1, pubTurn: a.id, turnAt: 5, turnAtPub: 5, effects: { [a.id]: [{ n: 'Taub', l: 2 }] }, pages: { [page.id]: { k: a.id, r: 1, at: 5, ...(mitH ? { h: { names: ['Taub'], gone: ['Blind'] } } : {}) } },
+          undo: [{ key: a.id, names: ['Taub'], gone: [], to: b.id, u: '' }, { key: a.id, names: ['Taub'], gone: ['Blind'], to: f.id, u: '' }] };
+      } });
+      w.join(w.G, w.P); const [a] = w.T; const fx = () => w.last(w.P).list[0].fx.map((x) => x.n + x.l); const wo = `${befehl} ${mitH}`;
+      if (mitH) assert.deepEqual(fx(), ['Taub3', 'Blind1'], wo);
+      if (befehl) w.say(befehl === 'alle' ? '!leiste zustandweg alle' : `!leiste zustandweg ${a.id} ${befehl}`);
+      if (mitH) { assert.deepEqual(fx(), rest, wo); assert.equal(Boolean(a.a.statusmarkers), rest.length > 0, wo); }
+      const n = w.inbox(w.P).length; w.say('!leiste zurueck'); w.tick(); assert.deepEqual((w.S().effects[a.id] || []).map((x) => x.n + x.l), rest, `${wo} nach zurueck`); assert.deepEqual(fx(), rest, wo); if (mitH) assert.equal(w.inbox(w.P).length, n, 'verdeckter Zug bleibt unbemerkt');
+      // Neustart mit dem umgewandelten Stand
+      assert(w.S().undo.every((h) => Array.isArray(h.was)), wo);
+    }
+  },
+  'J1: beschaedigte Altstaende stoeren nicht': () => {
+    const w = setup({ vorher: ({ T, state, page }) => { state.IniLeiste = { ver: 13, effects: { [T[0].id]: 'kaputt' }, undo: [null, 7, { key: T[0].id, names: 'x', gone: 5 }, { key: T[0].id, was: 'x' }], pages: { [page.id]: { k: T[0].id, r: 1, at: 1, h: 'x' } }, done: { x: 5 } }; } });
+    w.join(w.G, w.P); w.order(w.T[0], w.T[1]); w.say('!leiste start'); w.say('!leiste weiter'); w.say('!leiste zurueck'); w.say('!leiste zurueck'); assert.equal(w.last(w.P).list.length, 2); assert.equal(w.logs.filter((x) => /Error/.test(x)).length, 0, w.logs.join());
+  },
+  'J2: umbenannte Rollenangaben wirken beim naechsten Durchlauf': () => {
+    for (const ereignis of [true, false]) {
+      const w = setup(); const [x] = w.T; const c = w.ch[0]; w.join(w.G, w.P); w.order(x, w.T[1]); w.say('!leiste start'); const at = (n) => [...w.objs.values()].find((o) => o.a._type === 'attribute' && o.a._characterid === c.id && o.a.name === n);
+      const neu = (von, zu) => { const o = at(von); const prev = { ...o.a }; o.a.name = zu; if (ereignis) { w.fire('change:attribute', o, prev); w.fire('change:attribute:name', o, prev); } w.tick(); }; const wert = (n, v) => { at(n).a.current = v; if (ereignis) { w.fire('change:attribute', at(n), {}); w.fire('change:attribute:current', at(n), {}); } w.tick(); };
+      const da = () => { const l = w.last(w.P).list[0].fx.length === 1; assert.equal(Boolean(x.a.statusmarkers), l, 'Leiste und Symbol gleich'); return l; };
+      w.say('!leiste zustand Blind 2', undefined, sel(x)); assert(da()); neu('npc', 'old_npc'); assert(!da(), `2014 weg ${ereignis}`); if (ereignis) { neu('old_npc', 'npc'); assert(da(), '2014 zurueck'); neu('npc', 'old_npc'); }
+      // Ausdruecklich festgelegt oder freigegeben geht vor
+      w.say(`!leiste rolle spieler ${x.id}`); assert(da()); w.say(`!leiste rolle auto ${x.id}`); assert(!da()); w.say(`!leiste sicht alle ${x.id}`); assert(da()); w.say(`!leiste sicht sl ${x.id}`); assert(!da()); delete w.S().fxSee[x.id];
+      const fragen = () => w.chat.filter((m) => /nicht erkennbar/.test(m)).length; w.say('!leiste zustand Blind 2', undefined, sel(x)); w.say('!leiste zustand Blind 2', undefined, sel(x)); w.tick(); assert.equal(fragen(), 1, 'nur eine Rueckfrage');
+      // 2024 und Widerspruch
+      w.fire('add:attribute', w.mk('attribute', { _characterid: c.id, name: 'appState', current: 'sheet' })); w.tick(); assert(da(), '2024'); neu('appState', 'alt'); assert(!da(), '2024 umbenannt'); if (ereignis) { neu('alt', 'appState'); assert(da()); w.fire('add:attribute', w.mk('attribute', { _characterid: c.id, name: 'npc', current: '1' })); w.tick(); assert(!da(), 'Widerspruch'); neu('npc', 'npc_alt'); assert(da()); wert('appState', 'npc'); assert(!da()); }
+      if (ereignis) { w.fire('change:attribute', at('alt') || at('appState')); w.tick(); assert.equal(fragen(), 1); }
+    }
+  },
+  'J3: haengende Bogenabfragen bleiben begrenzt und blockieren nicht': async () => {
+    const calls = []; let live = false; const w = setup({ sheet: (id, name) => (live ? Promise.resolve('17') : new Promise((r) => calls.push({ id, name, r }))) }); let off = 0; const D = w.c.Date || Date; w.c.Date = class extends D { static now() { return D.now() + off; } }; w.join(w.G, w.P);
+    const store = () => ({ integrants: { integrants: { rk: { type: 'Armor Class', calculation: 'Set Base', valueFormula: { flatValue: 12 } }, ...Object.fromEntries([...Array(8)].map((_, i) => [`a${i}`, { type: 'Attack', name: `A${i}`, shortID: `s${i}`, attack: { type: 'Melee' } }])) } } }); const l = [5, 6].map((i) => w.ch[i]); l.forEach((c) => w.attrs(c, { store: store() }));
+    w.say(`!leiste bogen ${l.map((c) => c.id).join(' ')}`, w.G.id); await wait(4200); assert(calls.length <= 4, `offene Abfragen: ${calls.length}`); await wait(50); l.forEach((c) => assert.equal(w.foe(c).sec[0].a.length, 8, 'beide Boegen kommen trotzdem an')); assert.equal(w.foe(l[0]).ac, '12', 'aus dem Bogen berechnet');
+    // Weitere Anfragen lassen es nicht wachsen, der Wurf eines Spielers kommt trotzdem durch
+    for (let i = 0; i < 5; i += 1) { w.say(`!leiste bogen neu ${l.map((c) => c.id).join(' ')}`, w.G.id); await wait(5); } assert(calls.length <= 4); w.attrs(w.ch[0], { initiative_bonus: '3' }); w.order(w.T[0]); w.camp.a.turnorder = '[]'; w.say('!leiste initiative normal', w.P.id); await wait(5); assert(calls.length > 4 && calls.length <= 8, 'eigener Platz fuer Spieler'); assert(calls.slice(4).every((x) => x.id === w.ch[0].id));
+    // Verspaetete Antworten geben die Plaetze frei und aendern nichts an dem, was schon da ist
+    const vor = JSON.stringify(w.foe(l[0])); calls.splice(0).forEach((x) => x.r('99')); await wait(10); assert.equal(JSON.stringify(w.foe(l[0])), vor); live = true; w.say(`!leiste bogen neu ${l[0].id}`, w.G.id); await wait(10); assert.equal(w.foe(l[0]).ac, '17', 'sofort wieder lesbar'); assert.equal(w.foe(l[0]).sec[0].a[0].hit, 17);
+    // Alte Fassung wuerfelt nicht, neue schon
+    const { rev } = w.foe(l[0]); assert(!(await w.roll(w.T[5], 'x0.0', JSON.parse(vor).rev)).some((m) => /Angriff:/.test(m))); assert((await w.roll(w.T[5], 'x0.0', rev)).some((m) => /Angriff:/.test(m)));
+    // Antwortet nie wieder etwas: nach einer Minute wird es noch einmal versucht, aber immer seltener
+    live = false; w.say(`!leiste bogen neu ${l[1].id}`, w.G.id); await wait(4100); assert.equal(calls.length, 4); off += 61000; w.say(`!leiste bogen neu ${l[1].id}`, w.G.id); await wait(20); assert.equal(calls.length, 8); await wait(4100); off += 12000; w.say(`!leiste bogen neu ${l[1].id}`, w.G.id); await wait(20); assert.equal(calls.length, 8, 'Pause wird laenger');
+  },
+  'J4: viele wartende Tabs bekommen nach der Pause ihren Schluessel': () => {
+    const w = setup(); w.join(w.G, w.Q); w.Q.a._displayname = 'Pia'; const n = (i) => `tab${i}kennung00`; const da = () => w.chat.map((m) => (/INIKEY1:(tab\d+)k/.exec(m) || [])[1]).filter(Boolean);
+    for (let i = 1; i <= 6; i += 1) w.say(`!leiste verbinden neu ${n(i)}`, w.P.id); assert.equal(da().length, 0); w.Q.a._displayname = 'Quin'; w.tick(); assert.deepEqual(da(), [1, 2, 3, 4, 5, 6].map((i) => `tab${i}`)); assert.equal(w.models(w.P).length, 1);
+    // Obergrenze zwoelf: die letzten bleiben, ein verdraengter Tab meldet sich spaeter wieder und bekommt ihn sofort
+    w.Q.a._displayname = 'Pia'; const k = da().length; for (let r = 0; r < 3; r += 1) for (let i = 10; i < 30; i += 1) w.say(`!leiste verbinden neu ${n(i)}`, w.P.id); w.Q.a._displayname = 'Quin'; w.tick(); assert.deepEqual(da().slice(k), [...Array(12)].map((_, i) => `tab${i + 18}`)); w.say(`!leiste verbinden neu ${n(10)}`, w.P.id); assert.equal(da().at(-1), 'tab10');
+  },
+  'J5: wiederholtes Speichern legt nichts doppelt an': () => {
+    const w = setup(); w.join(w.G, w.P, w.Q); w.say('!leiste j lade', w.P.id); const list = () => w.S().journal.list.map((e) => e.x).join(); const oks = (p, id) => w.packs(p).filter((x) => x.ok === id).length; const on = (v) => { w.P.a._online = v; w.fire('change:player:_online', w.P); };
+    // Der Speicherbefehl war beim Abbruch schon unterwegs
+    on(false); const o = { k: 'gr', x: 'einmal' }; w.put(o, w.P, 'aa1'); on(true); w.say('!leiste verbinden neu nonce12345', w.P.id); assert.equal(oks(w.P, 'aa1'), 0); w.put(o, w.P, 'aa1'); assert.equal(list(), 'einmal'); assert.equal(oks(w.P, 'aa1'), 1, 'Bestaetigung kommt nach');
+    // Mehrteilig, Reihenfolge vertauscht, zwei Tabs durcheinander
+    const lang = (c) => ({ k: 'gr', x: c.repeat(4000) }); const teile = (q, id) => { const d = encodeURIComponent(JSON.stringify(q)).match(/.{1,1500}/g); return d.map((x, i) => `!leiste j teil ${id} ${i + 1} ${d.length} ${x}`); }; const [a, b] = [teile(lang('a'), 'l1'), teile(lang('b'), 'l2')]; a.forEach((x, i) => { w.say(x, w.P.id); w.say(b[i], w.P.id); }); assert.equal(w.S().journal.list.length, 3, 'beide Tabs angekommen'); a.reverse().forEach((x) => w.say(x, w.P.id)); assert.equal(w.S().journal.list.length, 3); assert.equal(oks(w.P, 'l1'), 2);
+    // Gleiche Kennung bei anderem Spieler oder anderem Text ist etwas Neues
+    w.put(o, w.Q, 'aa1'); w.put({ k: 'gr', x: 'anders' }, w.P, 'aa1'); assert.equal(w.S().journal.list.length, 5); 
+    // Aendern: keine zweite Fassung
+    const e = w.S().journal.list[0]; const c = { i: e.o, h: '', x: 'geaendert', base: e.u || e.t }; e.t -= 5; c.base = e.t; w.put(c, w.P, 'cc1'); const n = w.S().journal.list.length; w.put(c, w.P, 'cc1'); assert.equal(w.S().journal.list.length, n); assert.equal(oks(w.P, 'cc1'), 2);
+    // Beute
+    const geld = { loot: { op: 'geld', c: { gm: 5 } } }; w.put(geld, w.P, 'b1'); w.put(geld, w.P, 'b1'); assert.equal(w.S().loot.coins.gm, 5); w.put(geld, w.P, 'b2'); assert.equal(w.S().loot.coins.gm, 10); w.put({ loot: { op: 'neu', n: 'Ring', c: 2 } }, w.P, 'b3'); const ring = w.S().loot.items[0]; for (let i = 0; i < 2; i += 1) w.put({ loot: { op: 'weg', i: ring.o, c: 1 } }, w.P, 'b4'); assert.equal(w.S().loot.items[0].c, 1); assert.equal(oks(w.P, 'b4'), 2);
+    // Abgelehntes ist nicht erledigt und darf spaeter gelingen
+    const zuviel = { loot: { op: 'geld', c: { gm: -11 } } }; w.put(zuviel, w.P, 'b5'); assert(w.packs(w.P).some((x) => x.no === 'b5')); w.put({ loot: { op: 'geld', c: { gm: 1 } } }, w.P, 'b6'); w.put(zuviel, w.P, 'b5'); assert.equal(w.S().loot.coins.gm, 0); assert.equal(oks(w.P, 'b5'), 1);
+    // Namenspause nimmt weiter nichts an, danach gelingt derselbe Vorgang
+    const m = w.S().journal.list.length; w.Q.a._displayname = 'Pia'; w.put({ k: 'gr', x: 'Pause' }, w.P, 'p1'); assert.equal(w.S().journal.list.length, m); w.Q.a._displayname = 'Quin'; w.put({ k: 'gr', x: 'Pause' }, w.P, 'p1'); assert.equal(w.S().journal.list.length, m + 1);
+    // Speicher bleibt begrenzt und uebersteht einen Neustart
+    for (let i = 0; i < 60; i += 1) w.put({ k: 'gr', x: `n${i}` }, w.P, `m${i}`); assert(JSON.stringify(w.S().done).length < 2000); assert(w.S().done[w.P.id].length <= 20);
+  },
+  'J6: zurueckgenommene Konzentration steht wieder an ihrer Stelle': async () => {
+    for (const [vorn, hinten] of [[[], ['Blind 3']], [['Taub 1'], ['Blind 3']], [['Taub 3'], []], [['Taub 2'], ['Blind 1']]]) {
+      const w = setup(); const [a, b] = w.T; const f = w.T[5]; f.a.layer = 'gmlayer'; w.join(w.G, w.P); w.order(a, f, b); w.say('!leiste start'); const z = (x) => w.say(`!leiste zustand ${x}`, undefined, sel(a)); [...vorn, 'Konzentration 4', ...hinten].forEach(z);
+      const fx = () => w.last(w.P).list[0].fx.map((x) => x.n + x.l).join(); const vor = fx(); const marks = a.a.statusmarkers; w.say('!leiste weiter'); const innen = JSON.stringify(w.S().effects[a.id]); w.say('!leiste flaeche 60 kein 0', undefined, sel(a)); await wait(10); assert(!/Konz/.test(fx())); w.say('!leiste flaechefix 1 alle 0'); assert.equal(fx(), vor); assert.equal(a.a.statusmarkers, marks); assert.equal(JSON.stringify(w.S().effects[a.id]), innen); const n = w.inbox(w.P).length; w.say('!leiste zurueck'); assert.equal(w.inbox(w.P).length, n); assert.equal(fx(), vor);
+    }
+    // Zwischendurch von Hand geaendert, und eine neue Konzentration bleibt
+    const w = setup(); const [a, b] = w.T; w.join(w.G, w.P); w.order(a, b); w.say('!leiste start'); const z = (x) => w.say(`!leiste zustand ${x}`, undefined, sel(a)); ['Taub 0', 'Konzentration 4', 'Blind 3'].forEach(z); const fx = () => w.last(w.P).list[0].fx.map((x) => x.n + x.l).join(); const hit = async () => { w.say('!leiste flaeche 60 kein 0', undefined, sel(a)); await wait(10); };
+    await hit(); w.say(`!leiste zustandweg ${a.id} Taub`); z('Blind 5'); z('Vergiftet 2'); w.say('!leiste flaechefix 1 alle 0'); assert.equal(fx(), 'Konzentration4,Blind5,Vergiftet2'); a.a.bar3_value = 30; w.tick(); await hit(); w.say(`!leiste heilen ${a.id} 5`); z('Konzentration 9'); w.say('!leiste flaechefix 2 alle 0'); assert.equal(fx(), 'Blind5,Vergiftet2,Konzentration9');
   }
 };
 

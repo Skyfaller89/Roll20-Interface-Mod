@@ -10,18 +10,15 @@ Diese Datei beschreibt immer nur den **aktuellen** Stand. Wer fertig ist, übers
 | Übergeben von | Claude |
 | Übergeben an | ChatGPT zur Gegenprüfung, danach entscheidet der Nutzer |
 | Freigegeben (`main`) | Mod 7.0, Browser-Skript 8.0 |
-| **Testfassung** (`entwicklung/mod-7.1-browser-8.1`) | **Mod 8.3, Browser-Skript 9.3, nicht freigegeben** |
+| **Testfassung** (`entwicklung/mod-7.1-browser-8.1`) | **Mod 8.4, Browser-Skript 9.4, nicht freigegeben** |
 | Wer ändert gerade den Code? | **niemand, frei** |
 
 ## Zuletzt gemacht
 
-- Dritte Gegenprüfung von ChatGPT (`GEGENPRUEFUNG_CHATGPT_3.md`, Basis `e6adb2f`) bewertet und umgesetzt: Mod 8.3, Browser-Skript 9.3. Urteil je Befund, Abweichungen und offene Punkte: `REVIEW_CLAUDE_3.md`. Die zweite Gegenprüfung ist nie angekommen.
-- Mod, G1: `pageState`, `shownEffects`, `shownUsed`, `changeEffects`, `freeze`, `tickEffects`, `untickEffects`, `oneStep`, `newTurn`, `showRound`, `toggleAct`, `loseConc`, `fixArea`.
-- Mod, G2: `hold`, `ini`, `giveKey`, `sendTo`, `syncOverlay`, `shareEntry`, `onJournal`.
-- Mod, G3 und V2: `limiter`, `readSheet`, `loadFoe`, `isCurrent`, `foeNow`, `staleFoe`, `rollFoe`. F7: `sheet2024`.
-- Mod, H1 bis H3: `isFoe`, `fxOpen`, `sheetInfo`, `npcSheet`, `askKind`, `checkConcentration`, `mayConc`, `rollConc`, `asksFor`, Befehl `rolle` mit Token.
-- Browser-Skript, F8: `askFoes`.
-- 53 Rechte- und Sicherheitsprüfungen je Tischart, 13 davon neu.
+- Vierte Gegenprüfung von ChatGPT (`GEGENPRUEFUNG_CHATGPT_4.md`, Basis `ecc88a4`) bewertet und umgesetzt: Mod 8.4, Browser-Skript 9.4. Ursache, Änderung, Test und Grenze je Befund: `REVIEW_CLAUDE_4.md`.
+- Mod: J1 `renewFx`, `undoFx`. J2 `sheetInfo`, `kindValue`, Ereignisse für Attribute. J3 `readSheet`, `startAsk`, `nextAsk`, `isMute`. J4 `giveKey`. J5 `onJournal`, `onLoot`, `dropParts`, neues Feld `done`. J6 `loseConc`, `backInPlace`, `changeEffects`, `fixArea`.
+- Browser-Skript: J4 `connect`. J5 `sendSafe` (ersetzt `sendPack`), `sendEntry`, `sendLoot`, `answered`.
+- 60 Rechte- und Sicherheitsprüfungen je Tischart, 7 davon neu. Neu ist auch `tests/overlay_speichern.py`.
 
 ## Zugriff der KI-Systeme
 
@@ -32,21 +29,21 @@ Gemeinsames Repository: `Skyfaller89/Roll20-Interface-Mod`
 | Claude | ja | ja | hat bereits Commits hochgeladen |
 | ChatGPT | ja | **nein**, GitHub lehnt mit 403 ab | liefert Patches, Claude prüft und trägt sie ein |
 
-ChatGPT hat `HANDOVER.md`, `AGENTS.md` und `TASKS.md` gelesen und die Regeln akzeptiert. Code-Review (`REVIEW_CHATGPT.md`) und die Gegenprüfungen 1 und 3 (`GEGENPRUEFUNG_CHATGPT.md`, `GEGENPRUEFUNG_CHATGPT_3.md`) liegen vor. ChatGPT hat zwölf eigene Verhaltensproben ausgeführt, `npm test` nicht.
+ChatGPT hat `HANDOVER.md`, `AGENTS.md` und `TASKS.md` gelesen und die Regeln akzeptiert. Code-Review (`REVIEW_CHATGPT.md`) und die Gegenprüfungen 1, 3 und 4 (`GEGENPRUEFUNG_CHATGPT*.md`) liegen vor. ChatGPT hat zwölf eigene Verhaltensproben ausgeführt, `npm test` nicht.
 
 ## Geprüft
 
 | Wo | Ergebnis |
 |---|---|
-| Nachbildung (`npm test`), 31.12.2026, Mod 8.3 / Browser-Skript 9.3 | alles bestanden, Jumpgate und alter Tisch |
+| Nachbildung (`npm test`), 31.12.2026, Mod 8.4 / Browser-Skript 9.4 | alles bestanden, Jumpgate und alter Tisch |
 | Vorhandener Spielstand in der Nachbildung | Inhalte und gespeicherte Nummern bleiben |
 | Bogen 2014 und 2024 | nur nachgebildet (`getSheetItem` und Attribute), nicht mit echten Bögen |
-| Echtes Roll20 | 7.0 / 8.0 läuft bei SL und Mitspieler, Praxistest läuft noch. **8.3 / 9.3 wurde dort noch nicht ausprobiert.** |
+| Echtes Roll20 | 7.0 / 8.0 läuft bei SL und Mitspieler, Praxistest läuft noch. **8.4 / 9.4 wurde dort noch nicht ausprobiert.** |
 
 ## Nächster Schritt
 
-1. ChatGPT prüft unabhängig den Unterschied `e6adb2f...entwicklung/mod-7.1-browser-8.1`, vor allem `freeze`/`changeEffects` (G1), `hold` (G2), `loadFoe`/`rollFoe` (G3) und `sheetInfo` (H3). Keine Codeänderung ohne Auftrag.
-2. Der Nutzer probiert 8.3 / 9.3 in einer Spielkopie (`TASKS.md`, T7).
+1. ChatGPT prüft unabhängig den Unterschied `ecc88a4...entwicklung/mod-7.1-browser-8.1`, vor allem `renewFx` (J1), `nextAsk` (J3) und `done`/`sendSafe` (J5). Keine Codeänderung ohne Auftrag.
+2. Der Nutzer probiert 8.4 / 9.4 in einer Spielkopie (`TASKS.md`, T7).
 3. Erst nach seiner Freigabe kommt der Zweig in `main`.
 
 ## Offene Fragen
@@ -54,6 +51,7 @@ ChatGPT hat `HANDOVER.md`, `AGENTS.md` und `TASKS.md` gelesen und die Regeln akz
 - Was meint der Nutzer mit „Zeit-Funktion“ (T2)?
 - Stimmen die Werte aus echten NSC-Bögen? Geprüft ist nur an nachgebauten. Was im Bogen 2024 nicht sicher lesbar ist, wird gesperrt statt geraten.
 - Heißt das Feld im echten Bogen 2024 `appState`, und steht bei Spielerfiguren im Bogen 2014 `npc` auf 0 (H3)?
+- Kommt ein Speicherbefehl im echten Roll20 noch an, nachdem der Spieler als offline gemeldet wurde (J5)?
 - Woran erkennt man im echten Roll20-Chat eine Nachricht der Mod (F5)?
 
 ## Stolpersteine
@@ -62,7 +60,7 @@ ChatGPT hat `HANDOVER.md`, `AGENTS.md` und `TASKS.md` gelesen und die Regeln akz
 - **„Dein Name in Roll20 ist nicht eindeutig“:** Zwei Spieler heißen gleich, oder eine Figur heißt so und wird auch von anderen gesteuert. Einen Namen ändern, dann geht es von selbst weiter.
 - **Browser-Skript startet nicht:** In Edge unter `edge://extensions` → Tampermonkey → Details „Nutzerskripts zulassen“ einschalten, Edge neu starten. Ohne die Meldung „Interface Update 8.x startet …“ läuft das Skript nicht.
 - **„Unterminated template“ in Tampermonkey:** Der Text wurde aus einer gekürzten Dateivorschau kopiert. Datei oder ZIP herunterladen.
-- **Nur eine Hälfte aktualisiert:** 9.3 braucht Mod 8.3, sonst lehnt die Mod Gegnerwürfe ab. Mit Mod 7.0 meldet es beim Speichern „Keine Antwort von der Mod“, obwohl gespeichert wurde.
+- **Nur eine Hälfte aktualisiert:** 9.4 braucht Mod 8.4. Mit einer älteren Mod wird Beute nicht bestätigt und beim Wiederholen doppelt gebucht. Mit Mod 7.0 meldet es beim Speichern „Keine Antwort von der Mod“, obwohl gespeichert wurde.
 - **Alles doppelt:** In Roll20 darf nur ein Eintrag der Mod aktiv sein, kein alter „IniLeiste“-Eintrag.
 
 ## Vorlage für die nächste Übergabe

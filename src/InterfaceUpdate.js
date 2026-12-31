@@ -1,4 +1,4 @@
-/* Interface Update 8.3 (frueher IniLeiste) - Mod-Teil. Laeuft nur zusammen mit dem Browser-Skript in Tampermonkey
+/* Interface Update 8.4 (frueher IniLeiste) - Mod-Teil. Laeuft nur zusammen mit dem Browser-Skript in Tampermonkey
  * Chat: !leiste  (oeffnet das Menue, nur fuer den SL)
  */
 /* global IniLeiste, on, state, Campaign, getObj, findObjs, createObj, sendChat, sendPing, playerIsGM, log, randomInteger, getSheetItem, getAttrByName */
@@ -30,7 +30,28 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   const whisper = (html) => sendChat(NAME, `/w gm ${html}`, null, { noarchive: true });
 
   const freshState = () => ({ on: true, clients: {}, keys: {}, effect: true, marker: '', markers: { spieler: '', npc: '' }, roles: {}, factors: {}, spin: false, gallery: [], camera: false, round: 1, roundPub: 1, pages: {},
-      hurt: true, skip: true, group: true, soon: true, hpBar: 3, turnTime: 0, turnAt: 0, turnAtPub: 0, pubTurn: '', foeSecret: true, fxSee: {}, shareInit: true, call: false, inits: {}, journal: { n: 0, rev: 0, on: 0, pub: 0, list: [], books: {} }, playerPins: true, ds: {}, acts: {}, useActs: true, loot: { n: 0, r: 0, on: 0, coins: {}, items: [], log: [] }, cal: { on: false }, effects: {}, tokenFx: true, marks: {}, undo: [], reinf: {}, markerSize: 1.5, layer: isJump() ? 'foreground' : 'objects', source: 'token', portraits: {}, objs: [] });
+      hurt: true, skip: true, group: true, soon: true, hpBar: 3, turnTime: 0, turnAt: 0, turnAtPub: 0, pubTurn: '', foeSecret: true, fxSee: {}, shareInit: true, call: false, inits: {}, journal: { n: 0, rev: 0, on: 0, pub: 0, list: [], books: {} }, playerPins: true, ds: {}, acts: {}, useActs: true, loot: { n: 0, r: 0, on: 0, coins: {}, items: [], log: [] }, cal: { on: false }, effects: {}, tokenFx: true, marks: {}, undo: [], done: {}, reinf: {}, markerSize: 1.5, layer: isJump() ? 'foreground' : 'objects', source: 'token', portraits: {}, objs: [] });
+  const undoFx = (list, h) => {
+    const names = Array.isArray(h.names) ? h.names : [];
+    const out = list.map((f) => (names.includes(f.n) && f.l ? { n: f.n, l: f.l + 1 } : f));
+    (Array.isArray(h.gone) ? h.gone : []).forEach((n) => { if (!out.some((f) => f.n === n)) out.push({ n, l: 1 }); });
+    return out;
+  };
+  // Bis 8.2 stand im Verlauf nur, was abgelaufen ist (names, gone). Einmal beim Start in ganze Listen umrechnen, vom Neuesten
+  // zum Aeltesten. Sonst kaeme ein geloeschter Zustand beim Zurueckgehen wieder, weil changeEffects ihn dort nicht findet.
+  const renewFx = (now, kind) => {
+    const list = {};
+    const of = (key) => list[key] || (Array.isArray(now.effects[key]) ? now.effects[key] : []);
+    Object.values(now.pages).forEach((p) => {
+      if (p.h !== undefined && kind(p.h) !== 'object') delete p.h;
+      if (p.h && !Array.isArray(p.h.list)) p.h = { list: undoFx(of(p.k), p.h), ...(p.h.u === undefined ? {} : { u: p.h.u }) };
+    });
+    now.undo = now.undo.filter((h) => kind(h) === 'object');
+    now.undo.slice().reverse().forEach((h) => {
+      if (!Array.isArray(h.was)) h.was = undoFx(of(h.key), h);
+      list[h.key] = h.was;
+    });
+  };
   const initState = () => {
     const defaults = freshState();
     const old = state[KEY] || {};
@@ -57,6 +78,8 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     number(now.loot, now.loot.items.filter((e) => !e.v));
     if (!now.journal.pub) now.journal.pub = now.journal.list.reduce((a, e) => (e.k === 'gr' ? Math.max(a, e.r || 0) : a), now.loot.r || 0);
     Object.keys(now.pages).forEach((k) => { if (kind(now.pages[k]) !== 'object') delete now.pages[k]; });
+    renewFx(now, kind);
+    Object.keys(now.done).forEach((k) => { if (!Array.isArray(now.done[k])) delete now.done[k]; });
     state[KEY] = Object.assign(now, { ver: 13 });
   };
   // Beim Start vergessen, was zu geloeschten Tokens gehoert
@@ -244,11 +267,6 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     const kept = o.find((e) => keyOf(e) === last);
     return kept && fits(kept) ? kept : o.find((e) => fits(e) && !atEnd(e)) || null;
   };
-  const undoFx = (list, h) => {
-    const out = list.map((f) => ((h.names || []).includes(f.n) && f.l ? { n: f.n, l: f.l + 1 } : f));
-    (h.gone || []).forEach((n) => { if (!out.some((f) => f.n === n)) out.push({ n, l: 1 }); });
-    return out;
-  };
   // Solange die Figur fuer die Spieler noch am Zug ist, duerfen ihre Zustaende nicht schon abgelaufen sein
   const shownEffects = (key, page) => {
     const p = pageState(page);
@@ -340,11 +358,15 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   // kind: 'npc', 'pc' oder '' = nicht sicher. Belegt sind appState (Bogen 2024: npc oder sheet) und npc (Bogen 2014: 1 oder 0).
   // Fehlt npc, zaehlt der Vorgabewert des Bogens, danach class, race und level, die nur Spielerboegen fuellen.
   const KIND_NAMES = ['appState', 'npc', 'store', 'class', 'race', 'level'];
+  const kindValue = (x) => (x.get('name') === 'store' ? Boolean(x.get('current')) : String(x.get('current')));      // store ist riesig, es zaehlt nur, ob es ihn gibt
   const sheets = {};
   const sheetInfo = (id) => {
-    if (!sheets[id] || Date.now() - sheets[id].at > 30000) {      // die Suche durch alle Werte ist teuer
+    // Die Suche durch alle Werte ist teuer. Die gefundenen Attribute selbst werden aber jedes Mal nachgesehen:
+    // Ein umbenanntes oder geaendertes darf nicht weiter etwas offenlegen, auch wenn Roll20 kein Ereignis dazu schickt.
+    if (!sheets[id] || Date.now() - sheets[id].at > 30000 || sheets[id].from.some((x) => x.o.get('name') !== x.n || kindValue(x.o) !== x.c)) {
       const v = {};
-      findObjs({ _type: 'attribute', _characterid: id }).forEach((x) => { const n = x.get('name'); if (KIND_NAMES.includes(n)) v[n] = x.get('current'); });
+      const from = [];
+      findObjs({ _type: 'attribute', _characterid: id }).forEach((x) => { const n = x.get('name'); if (KIND_NAMES.includes(n)) { v[n] = x.get('current'); from.push({ o: x, n, c: kindValue(x) }); } });
       const text = (x) => String(x === undefined || x === null ? '' : x).trim().toLowerCase();
       const flag = (x) => (/^(1|on|true)$/.test(text(x)) ? 'npc' : /^(0|off|false)$/.test(text(x)) ? 'pc' : '');
       const app = text(v.appState);
@@ -358,7 +380,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
         try { if (typeof getAttrByName === 'function') def = getAttrByName(id, 'npc'); } catch (e) { /* kein Vorgabewert */ }
         kind = flag(def) || (text(v.class) || text(v.race) || text(v.level) ? 'pc' : '');
       }
-      sheets[id] = { at: Date.now(), kind, new1 };
+      sheets[id] = { at: Date.now(), kind, new1, from };
     }
     return sheets[id];
   };
@@ -548,7 +570,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   };
   const giveKey = (pid, nonce) => {
     if (tell(pid, `INIKEY1:${nonce}:${sealOf(pid)}:`)) return;
-    waiting[pid] = (waiting[pid] || []).filter((x) => x !== nonce).concat(nonce).slice(-5);
+    waiting[pid] = (waiting[pid] || []).filter((x) => x !== nonce).concat(nonce).slice(-12);       // wer verdraengt wird, meldet sich nach einer Minute wieder
     hold(pid);
   };
 
@@ -631,11 +653,12 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   };
 
   // Jede Aenderung von Hand gilt auch fuer die eingefrorene Ansicht der Spieler und fuer das Zurueckgehen.
-  // fn(Liste, frueher) liefert die neue Liste. Die Reihenfolge der uebrigen Zustaende muss dabei bleiben.
+  // fn(Liste, Ort) liefert die neue Liste. Ort ist null fuer die echten Zustaende, sonst der Verlaufseintrag oder die Ansicht.
+  // Die Reihenfolge der uebrigen Zustaende muss dabei bleiben.
   const changeEffects = (key, fn) => {
-    putEffects(key, fn(effectsOf(key), false));
-    S().undo.filter((h) => h.key === key && Array.isArray(h.was)).forEach((h) => { h.was = fn(h.was, true); });
-    Object.values(S().pages).filter((p) => p.k === key && p.h && Array.isArray(p.h.list)).forEach((p) => { p.h.list = fn(p.h.list, true); });
+    putEffects(key, fn(effectsOf(key), null));
+    S().undo.filter((h) => h.key === key && Array.isArray(h.was)).forEach((h) => { h.was = fn(h.was, h); });
+    Object.values(S().pages).filter((p) => p.k === key && p.h && Array.isArray(p.h.list)).forEach((p) => { p.h.list = fn(p.h.list, p.h); });
   };
   const withFx = (n, l) => (list) => (list.some((f) => f.n === n) ? list.map((f) => (f.n === n ? { n, l } : f)) : list.concat({ n, l }));
   const withoutFx = (n) => (list) => list.filter((f) => f.n !== n);
@@ -878,13 +901,27 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     const b = blast && blasts.find((x) => x.no === blast);
     const row = b && b.rows.find((x) => x.id === id);
     const f = effectsOf(id).find((x) => x.n === 'Konzentration');
+    // In jeder Liste merken, wie lange sie noch lief und was davor und danach stand
     if (row && f) {
-      const tok = getObj('graphic', id);
-      row.lost = Object.assign({}, f);
-      row.lostPub = Object.assign({}, (tok && shownEffects(id, pageOf(tok)).find((x) => x.n === 'Konzentration')) || f);
+      row.lost = new Map();
+      changeEffects(id, (list, at) => {
+        const i = list.findIndex((x) => x.n === 'Konzentration');
+        row.lost.set(at, i < 0 ? null : { l: list[i].l, before: list.slice(0, i).map((x) => x.n).reverse(), after: list.slice(i + 1).map((x) => x.n) });
+        return list;
+      });
     }
     changeEffects(id, withoutFx('Konzentration'));
     conc = conc.filter((c) => c.id !== id);
+  };
+  // Setzt sie an ihre alte Stelle: hinter den naechsten, der davor stand und noch da ist, sonst vor den naechsten danach
+  const backInPlace = (lost) => (list, at) => {
+    const was = lost.has(at) ? lost.get(at) : lost.get(null);      // Ansichten, die erst spaeter entstanden sind, wie die echte
+    if (!was || list.some((x) => x.n === 'Konzentration')) return list;
+    const find = (names) => names.map((n) => list.findIndex((x) => x.n === n)).find((i) => i >= 0);
+    const before = find(was.before);
+    const after = find(was.after);
+    const i = before !== undefined ? before + 1 : after !== undefined ? after : 0;
+    return [...list.slice(0, i), { n: 'Konzentration', l: was.l }, ...list.slice(i)];
   };
   const concDc = (dmg) => Math.min(30, Math.max(10, Math.floor(dmg / 2)));
   const concButtons = (i) => `<br>[Würfeln](!leiste konz ${i} normal) [Vorteil](!leiste konz ${i} vorteil) [Nachteil](!leiste konz ${i} nachteil)<br>[Selbst geschafft](!leiste konz ${i} geschafft) [Verloren](!leiste konz ${i} verloren)`;
@@ -1199,7 +1236,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
       // Durch diesen Schaden verlorene Konzentration kommt zurueck, ausser es laeuft schon eine neue
       if (row.lost && to > 0) {
         if (!effectsOf(row.id).some((x) => x.n === 'Konzentration')) {
-          changeEffects(row.id, (list, old) => withFx('Konzentration', (old ? row.lostPub : row.lost).l)(list));
+          changeEffects(row.id, backInPlace(row.lost));
           lastHp[row.id] = to;
           whisper(`<b>${label(tok)}</b> konzentriert sich wieder.`);
         }
@@ -1498,19 +1535,53 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   };
 
   // ---------- Initiative wuerfeln ----------
-  // Hoechstens vier Abfragen gleichzeitig ueber alle Boegen. Antwortet ein Bogen nicht, wird er kurz uebergangen,
-  // sonst wartet jeder weitere Wert wieder vier Sekunden. later: Wuerfe der Spieler gehen vor.
-  const askTurn = limiter(4);
-  const mute = {};
+  // getSheetItem laesst sich nicht abbrechen. Antwortet ein Bogen nach vier Sekunden nicht, geht es ohne ihn weiter, die Abfrage
+  // selbst bleibt aber offen. Gezaehlt werden deshalb die offenen, nicht nur die, auf die noch jemand wartet:
+  // hoechstens vier fuer Gegnerboegen und vier weitere, die fuer Wuerfe frei bleiben. Was nach einer Minute noch offen ist,
+  // gilt als verloren und zaehlt nicht mehr mit, sonst waere nach vier toten Abfragen fuer immer Schluss.
+  const ASK = { wait: 4000, active: 4, later: 4, urgent: 8, lost: 60000 };
+  const asks = { active: 0, open: new Set(), wait: [[], []] };
+  const mute = {};               // Bogen -> seit wann er schweigt und wie oft schon
+  const isMute = (id, later) => Boolean(mute[id]) && Date.now() - mute[id].at < (later ? Math.min(600000, 10000 * 2 ** (mute[id].n - 1)) : 10000);
+  const startAsk = (q) => {
+    const call = { at: Date.now() };
+    let over = false;
+    let late = null;
+    const end = (v) => {
+      if (over) return;
+      over = true;
+      clearTimeout(late);
+      asks.active -= 1;
+      q.go(v);
+      nextAsk();
+    };
+    asks.active += 1;
+    asks.open.add(call);
+    late = setTimeout(() => {
+      const m = mute[q.id];
+      if (!m || Date.now() - m.at > 1000) mute[q.id] = { at: Date.now(), n: (m ? m.n : 0) + 1 };      // vier zugleich zaehlen einmal
+      end();
+    }, ASK.wait);
+    // Eine verspaetete Antwort gibt nur den Platz frei und zeigt, dass der Bogen wieder antwortet
+    const closed = (v, ok) => { asks.open.delete(call); if (ok) delete mute[q.id]; end(v); nextAsk(); };
+    (async () => getSheetItem(q.id, q.name))().then((v) => closed(v, true), () => closed(undefined, false));
+  };
+  const nextAsk = () => {
+    const old = Date.now() - ASK.lost;
+    asks.open.forEach((x) => { if (x.at < old) asks.open.delete(x); });
+    asks.wait.forEach((list, later) => {
+      while (list.length) {
+        if (isMute(list[0].id, later)) list.shift().go();
+        else if (asks.active < ASK.active && asks.open.size < (later ? ASK.later : ASK.urgent)) startAsk(list.shift());
+        else if (!asks.active) list.shift().go();                 // nur verlorene Abfragen im Weg: ohne den Bogen weiter
+        else break;
+      }
+    });
+  };
+  // later: Wuerfe der Spieler gehen vor
   const readSheet = async (id, name, later) => {
     if (typeof getSheetItem === 'function') {
-      const value = await askTurn(async () => {
-        if (Date.now() - (mute[id] || 0) < 10000) return undefined;
-        let late = null;
-        const stopAt = new Promise((done) => { late = setTimeout(() => { mute[id] = Date.now(); done(); }, 4000); });
-        try { return await Promise.race([getSheetItem(id, name), stopAt]); } catch (e) { return undefined; }   // bei alten Boegen direkt nach dem Attribut suchen
-        finally { clearTimeout(late); }
-      }, !later);
+      const value = await new Promise((go) => { asks.wait[later ? 1 : 0].push({ id, name, go }); nextAsk(); });
       if (value !== undefined && value !== null && value !== '') return value;
     }
     try {
@@ -1867,7 +1938,8 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   const readers = {};       // wer das Journal gerade geladen hat
   const locks = {};         // Eintrag -> wer ihn gerade bearbeitet
   const loadedAt = {};      // wann jemand zuletzt das ganze Journal geladen hat
-  const parts = {};         // unvollstaendig empfangene Texte
+  const parts = {};         // unvollstaendig empfangene Texte, je Spieler und Kennung
+  const dropParts = (pid) => Object.keys(parts).filter((x) => parts[x].pid === pid).forEach((x) => delete parts[x]);
   const LOCK_MS = 300000;
   const MAX_ENTRIES = 1500;      // Schutz fuer den Spielspeicher von Roll20
   const MAX_TEXT = 2000000;
@@ -2041,21 +2113,33 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
       if (!/^\w{1,12}$/.test(id) || !Number.isInteger(all) || !Number.isInteger(n) || !(all >= 1 && all <= 40) || !(n >= 1 && n <= all) || !data || data.length > 1500) return;
       const now = Date.now();
       Object.keys(parts).filter((p) => now - parts[p].t > 60000).forEach((p) => delete parts[p]);
-      if (!parts[pid] || parts[pid].id !== id) parts[pid] = { id, all, t: now, got: [] };
-      if (parts[pid].all !== all) { delete parts[pid]; return; }
-      parts[pid].t = now;
-      parts[pid].got[n - 1] = data;
-      if (parts[pid].got.filter(Boolean).length < all) return;
-      const text = parts[pid].got.join('');
-      delete parts[pid];
+      const at = `${pid} ${id}`;
+      if (!parts[at]) {
+        // Mehrere Tabs duerfen gleichzeitig senden, aber nicht beliebig viel anfangen
+        const mine = Object.keys(parts).filter((p) => parts[p].pid === pid).sort((x, y) => parts[x].t - parts[y].t);
+        mine.slice(0, Math.max(0, mine.length - 3)).forEach((p) => delete parts[p]);
+        parts[at] = { pid, all, t: now, got: [] };
+      }
+      if (parts[at].all !== all) { delete parts[at]; return; }
+      parts[at].t = now;
+      parts[at].got[n - 1] = data;
+      if (parts[at].got.filter(Boolean).length < all) return;
+      const text = parts[at].got.join('');
+      delete parts[at];
+      // Schon erledigt, nur die Bestaetigung ging verloren: noch einmal bestaetigen, nichts noch einmal tun
+      const sum = checksum(text);
+      const done = S().done[pid] || [];
+      if (done.some((x) => x[0] === id && x[1] === sum)) { sendJournal(pid, { ok: id }); return; }
       let o;
       try { o = JSON.parse(decodeURIComponent(text)); } catch (e) { sendJournal(pid, { no: id }); return; }
       if (!o || typeof o !== 'object' || Array.isArray(o)) return;
-      if (o.loot && typeof o.loot === 'object' && !Array.isArray(o.loot)) onLoot(msg, o.loot);
-      else {
-        const saved = o.i ? changeEntry(msg, o) : addEntry(msg, o);
-        sendJournal(pid, saved ? { ok: id } : { no: id });      // erst danach gibt das Browser-Skript den Entwurf auf
+      const saved = o.loot && typeof o.loot === 'object' && !Array.isArray(o.loot) ? onLoot(msg, o.loot) : o.i ? changeEntry(msg, o) : addEntry(msg, o);
+      if (saved) {
+        S().done[pid] = done.filter((x) => x[0] !== id).concat([[id, sum]]).slice(-20);
+        const all1 = Object.keys(S().done);
+        if (all1.length > 30) all1.filter((x) => !getObj('player', x)).forEach((x) => delete S().done[x]);
       }
+      sendJournal(pid, saved ? { ok: id } : { no: id });      // erst danach gibt das Browser-Skript den Entwurf auf
       return;
     }
     if (a === 'lade') {
@@ -2122,6 +2206,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
       .map((x) => `<li>${x.c > 1 ? `${x.c} × ` : ''}${esc(x.n)}${x.x ? ` (${esc(x.x)})` : ''}</li>`).join('')}</ul>`).join('')}`);
   };
   let lootTimer = null;
+  // Liefert, ob etwas geaendert wurde. Nur dann gilt der Vorgang als erledigt.
   const onLoot = (msg, o) => {
     const pid = msg.playerid;
     const gm = playerIsGM(pid);
@@ -2137,36 +2222,37 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
       const plus = {};
       for (const [k] of COINS) {
         const v = Math.trunc(Number((o.c || {})[k]) || 0);
-        if (Math.abs(v) > 9999999) return;
-        if ((L().coins[k] || 0) + v < 0) { tell(pid, 'So viele Münzen sind nicht in der Kasse. Es wurde nichts geändert.'); sendJournal(pid, { loot: lootFor(pid) }); return; }
+        if (Math.abs(v) > 9999999) return false;
+        if ((L().coins[k] || 0) + v < 0) { tell(pid, 'So viele Münzen sind nicht in der Kasse. Es wurde nichts geändert.'); sendJournal(pid, { loot: lootFor(pid) }); return false; }
         if (v) plus[k] = v;
       }
-      if (!Object.keys(plus).length) return;
+      if (!Object.keys(plus).length) return false;
       Object.keys(plus).forEach((k) => { L().coins[k] = (L().coins[k] || 0) + plus[k]; });
       line = COINS.filter(([k]) => plus[k]).map(([k, t]) => `${plus[k] > 0 ? '+' : '−'}${Math.abs(plus[k])} ${t}`).join(', ');
     } else if (o.op === 'teilen') {
       const n = Math.floor(Number(o.n));
-      if (!(n >= 2 && n <= 20)) return;
+      if (!(n >= 2 && n <= 20)) { tell(pid, 'Teilen geht durch 2 bis 20 Personen.'); return false; }
       const each = {};
       COINS.forEach(([k]) => { const q = Math.floor((L().coins[k] || 0) / n); if (q) { each[k] = q; L().coins[k] -= q * n; } });
-      if (!Object.keys(each).length) { tell(pid, `Durch ${n} geteilt bleibt für niemanden eine ganze Münze.`); return; }
+      if (!Object.keys(each).length) { tell(pid, `Durch ${n} geteilt bleibt für niemanden eine ganze Münze.`); return false; }
       line = `Münzen durch ${n} geteilt: je ${coinText(each)}`;
       sendChat(NAME, `<b>Beute geteilt:</b> Jeder bekommt ${coinText(each)}. ${coinText(L().coins) ? `In der Kasse bleiben ${coinText(L().coins)}.` : ''} Bitte selbst im Bogen eintragen.`, null, { noarchive: true });
     } else if (o.op === 'neu') {
       const n = clean(o.n, 80);
-      if (!n || L().items.length >= 400) return;
+      if (!n) return false;
+      if (L().items.length >= 400) { tell(pid, 'Die Beuteliste ist voll.'); return false; }
       L().n += 1;
       quiet = gm && Boolean(o.v);
       L().items.push(number({ i: L().n, n, c: count(o.c), x: clean(o.x, 200), to: '', v: quiet || undefined }));
       line = `${count(o.c) > 1 ? `${count(o.c)} × ` : ''}${n} gefunden`;
-    } else if (!it) return;
+    } else if (!it) { tell(pid, 'Dieses Beutestück gibt es nicht mehr.'); return false; }
     else if (o.op === 'gib') {
       const to = clean(o.to, 40);
       const c = Math.min(it.c, count(o.c === undefined ? it.c : o.c));
-      if (to === it.to) return;
+      if (to === it.to) return true;
       quiet = Boolean(it.v);
       const same = L().items.find((x) => x !== it && x.n === it.n && x.x === it.x && x.to === to && Boolean(x.v) === Boolean(it.v));
-      if (!same && c < it.c && L().items.length >= 400) { tell(pid, 'Die Beuteliste ist voll. Der Stapel wurde nicht geteilt.'); return; }
+      if (!same && c < it.c && L().items.length >= 400) { tell(pid, 'Die Beuteliste ist voll. Der Stapel wurde nicht geteilt.'); return false; }
       it.c -= c;
       if (same) same.c += c;
       else { L().n += 1; L().items.push(number({ i: L().n, n: it.n, c, x: it.x, to, v: it.v })); }
@@ -2182,7 +2268,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
       it.c -= c;
       if (!it.c) L().items = L().items.filter((x) => x !== it);
       line = `${c > 1 ? `${c} × ` : ''}${it.n} verbraucht oder verkauft`;
-    } else return;
+    } else return false;
     J().rev += 1;
     L().g = J().rev;
     if (!quiet) {                       // Verdecktes hinterlaesst bei den Spielern keine Spur
@@ -2197,6 +2283,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     });
     clearTimeout(lootTimer);
     lootTimer = setTimeout(() => { try { lootBook(); } catch (e) { log(`${NAME}: ${e.stack || e}`); } }, 1500);
+    return true;
   };
 
   // ---------- Kalender, Wetter und Reise ----------
@@ -2468,7 +2555,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     if (cmd === 'ping') { relayPing(msg.playerid, a, b); return; }
     if (cmd === 'pingersatz') { plainPing(msg.playerid, a); return; }
     if (cmd === 'spur') { relayTrail(msg.playerid, a, b); return; }
-    if (cmd === 'trennen') { delete S().clients[msg.playerid]; delete parts[msg.playerid]; delete sentSig[msg.playerid]; return; }
+    if (cmd === 'trennen') { delete S().clients[msg.playerid]; delete sentSig[msg.playerid]; return; }
     if (!playerIsGM(msg.playerid)) return;
     switch (cmd) {
       case 'zurück':
@@ -2717,18 +2804,21 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
       }
     });
     on('change:campaign:turnorder', safeDraw);
-    ['add:attribute', 'change:attribute:current', 'destroy:attribute'].forEach((x) => on(x, (at) => { if (KIND_NAMES.includes(at.get('name'))) delete sheets[at.get('_characterid')]; }));
+    // Beim Umbenennen zaehlen der alte und der neue Name
+    ['add:attribute', 'change:attribute', 'change:attribute:current', 'change:attribute:name', 'destroy:attribute'].forEach((x) => on(x, (at, was) => {
+      if ([at.get('name'), was && was.name].some((n) => KIND_NAMES.includes(n))) delete sheets[at.get('_characterid')];
+    }));
     // Nach jeder Aenderung am Bogen liest der naechste Wurf neu
     ['add:attribute', 'change:attribute', 'destroy:attribute'].forEach((x) => on(x, (at) => staleFoe(at.get('_characterid'))));
     ['change:character', 'destroy:character'].forEach((x) => on(x, (chr) => staleFoe(chr.id)));
     ['change:player:_displayname', 'change:character:name', 'change:character:controlledby', 'add:character', 'destroy:character'].forEach((x) => on(x, () => { chars.at = 0; }));
     on('change:player:_online', (pl) => {
-      if (!pl.get('_online')) { delete S().clients[pl.id]; delete parts[pl.id]; delete sentSig[pl.id]; delete waiting[pl.id]; }
+      if (!pl.get('_online')) { delete S().clients[pl.id]; dropParts(pl.id); delete sentSig[pl.id]; delete waiting[pl.id]; }
     });
     setInterval(safeDraw, CFG.pollMs);   // faengt auch Aenderungen durch andere Mods ab
     safeDraw();
-    log(`${NAME} 8.3 bereit. Menue im Chat: !leiste`);
-    whisper('<b>Interface Update 8.3 läuft.</b> Menü: <b>!leiste</b>');
+    log(`${NAME} 8.4 bereit. Menue im Chat: !leiste`);
+    whisper('<b>Interface Update 8.4 läuft.</b> Menü: <b>!leiste</b>');
   });
 
   return { redraw: safeDraw, next };

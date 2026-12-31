@@ -1,0 +1,68 @@
+# Speichern ohne Bestaetigung und Anmelden nach langer Pause (J4, J5). Die Uhr des Browsers wird vorgestellt.
+import os, json, re, urllib.parse
+os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+os.makedirs('tests/out', exist_ok=True)
+from playwright.sync_api import sync_playwright
+from bruecke import verbinden
+SKRIPT = os.environ.get('SKRIPT') or 'src/InterfaceUpdate-Overlay.user.js'
+H = '''<body style="margin:0;background:#6f7a58;height:900px"><div id="rightsidebar" style="position:fixed;right:0;top:0;width:340px;height:100%;background:#302338"><div id="textchat"><div class="content"></div></div>
+<div id="textchat-input"><textarea></textarea><button>Senden</button></div></div><script>window.sent=[];document.querySelector('#textchat-input button').onclick=()=>sent.push(document.querySelector('textarea').value)</script></body>'''
+ADD = 't=>{const d=document.createElement("div");d.className="message whisper";d.textContent=window.sign?sign(t):t;document.querySelector("#textchat .content").append(d)}'
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path=os.environ.get('CHROME') or None, args=['--no-sandbox']); er = []; fehler = []
+    def seite(bruecke):
+        pg = b.new_context(viewport={'width': 1300, 'height': 800}).new_page(); pg.on('pageerror', lambda e: er.append(str(e))); pg.clock.install()
+        if bruecke: verbinden(pg)
+        pg.route('**/*', lambda r: r.fulfill(body=H, content_type='text/html')); pg.goto('https://app.roll20.net/editor/'); pg.add_script_tag(path=SKRIPT); pg.clock.run_for(3500)
+        return pg
+    def pruefe(name, fn):
+        try: fn(); print('  ok', name)
+        except Exception as e: fehler.append(name); print('  FEHLER', name, repr(e)[:300])
+
+    # J4: Die Pause dauert laenger als alle schnellen Versuche
+    def anmelden():
+        pg = seite(False); n = lambda: [x for x in pg.evaluate('sent') if 'verbinden neu' in x]
+        pg.clock.run_for(90000); k = len(n()); assert k == 8 or k == 9, k
+        pg.clock.run_for(600000); m = len(n()); assert 8 <= m - k <= 11, 'einmal je Minute, nicht oefter und nicht gar nicht: %d' % (m - k); assert len(set(n())) == 1
+        nonce = n()[0].split()[-1]; key = 'a' * 16; pg.evaluate(ADD, 'INIKEY1:%s:%s:' % (nonce, key))
+        d = json.dumps(dict(t=9e15, next=False, gm=False, round=1, jrev=0, list=[dict(key='p1', id='', active=True, side='ally', value='9', label='A', src='', alt='', hurt=0, fx=[], count=1, nth=0)]))
+        pg.evaluate(ADD, 'INILEISTE1:' + ''.join('%02x' % ord(c) for c in urllib.parse.quote(d)) + ':K' + key + ':'); pg.clock.run_for(1000); assert pg.locator('.card').count() == 1
+        k = len(n()); pg.clock.run_for(300000); assert len(n()) == k, 'verbunden, keine Anmeldung mehr'
+    pruefe('J4 Anmeldung nach langer Pause', anmelden)
+
+    pg = seite(True); T = [1e15]; N = [0]; B = lambda n, **k: pg.get_by_role('button', name=n, **k)
+    d = json.dumps(dict(t=1e15, next=True, gm=True, round=1, jrev=0, jpin=True, color='#1e90ff', list=[]))
+    pg.evaluate(ADD, 'INILEISTE1:' + ''.join('%02x' % ord(c) for c in urllib.parse.quote(d)) + ':'); pg.clock.run_for(800)
+    def J(o): N[0] += 1; pg.evaluate(ADD, 'INIJRN1:%d:1:1:%s:' % (N[0], urllib.parse.quote(json.dumps(o), safe=''))); pg.clock.run_for(200)
+    def teile():     # abgeschickte Vorgaenge: Kennung und Inhalt
+        out = {}
+        for x in pg.evaluate('sent.splice(0)'):
+            m = re.match(r'!leiste j teil (\w+) (\d+) (\d+) (.*)', x)
+            if m: out.setdefault(m[1], []).append(m[4])
+        return [(k, json.loads(urllib.parse.unquote(''.join(v)))) for k, v in out.items()]
+
+    def notiz(): pg.mouse.click(300, 560); pg.keyboard.press('j')
+    # J5: Text
+    def text():
+        B('Kampagnen-Journal').click(); J(dict(all=1, set=[], loot=dict(coins=dict(gm=5), names=[], log=[], items=[]))); teile()
+        pg.keyboard.press('Escape'); B('Journal schließen').click(); notiz(); jt = pg.get_by_placeholder('Kurz festhalten'); lang = 'Wirt ' * 700
+        jt.fill(lang); jt.press('Enter'); a = teile(); assert len(a) == 1 and a[0][1]['x'] == lang.strip()
+        pg.clock.run_for(10500); assert jt.is_visible() and jt.input_value() == lang.strip(), 'Entwurf bleibt'
+        jt.press('Enter'); q = teile(); assert q == a, 'gleiche Kennung, gleicher Inhalt'
+        jt2 = jt.is_visible(); assert not jt2; J(dict(ok=a[0][0])); assert pg.get_by_text('Notiz gespeichert').is_visible()
+        # Danach ist derselbe Text eine neue Notiz, und ein geaenderter Entwurf ebenso
+        notiz(); jt.fill(lang); jt.press('Enter'); c = teile(); assert c[0][0] != a[0][0]; pg.clock.run_for(10500); jt.fill('anders'); jt.press('Enter'); e = teile(); assert e[0][0] not in (a[0][0], c[0][0]); J(dict(ok=e[0][0]))
+    pruefe('J5 Text', text)
+
+    # J5: Beute
+    def beute():
+        if not B('Beute').is_visible(): B('Kampagnen-Journal').click(); pg.clock.run_for(300)
+        J(dict(all=1, set=[], loot=dict(coins=dict(gm=5), names=[], log=[], items=[]))); B('Beute').click(); pg.clock.run_for(200); teile()
+        g = pg.get_by_label('Gold eintragen'); g.fill('50'); B('Münzen in die Kasse').click(); a = teile(); assert g.input_value() == '50', 'bleibt bis zur Bestaetigung'; B('Münzen in die Kasse').click(); assert teile() == [], 'schon unterwegs'
+        pg.clock.run_for(10500); assert g.input_value() == '50'; B('Münzen in die Kasse').click(); assert teile() == a; J(dict(ok=a[0][0])); assert g.input_value() == ''
+        g.fill('50'); B('Münzen in die Kasse').click(); c = teile(); assert c[0][0] != a[0][0]; J(dict(no=c[0][0])); assert g.input_value() == '50'; g.fill('7'); B('Münzen in die Kasse').click(); e = teile(); g.fill('8'); J(dict(ok=e[0][0])); assert g.input_value() == '8', 'inzwischen Getipptes bleibt'
+        n = pg.get_by_label('Gegenstand', exact=True); n.fill('Ring'); B('Hinzufügen', exact=True).click(); x = teile(); assert n.input_value() == 'Ring'; J(dict(ok=x[0][0])); assert n.input_value() == ''
+    pruefe('J5 Beute', beute)
+    assert not er, er
+    if fehler: raise SystemExit('nicht bestanden: ' + ', '.join(fehler))
+    print('speichern ok')

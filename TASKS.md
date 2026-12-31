@@ -8,13 +8,15 @@ Status: `offen` · `in Arbeit (KI, Datum)` · `wartet auf Nutzer` · `erledigt`
 |---|---|---|
 | T1 | Ergebnisse des Praxistests sammeln (Liste unten) | wartet auf Nutzer |
 | T2 | Zeit-Funktion: Kalender oder Zug-Timer, was soll anders werden? | wartet auf Nutzer |
-| T7 | Mod 8.3 / Browser-Skript 9.3 in einer Spielkopie testen und freigeben oder ablehnen (Liste unten) | wartet auf Nutzer |
+| T7 | Mod 8.4 / Browser-Skript 9.4 in einer Spielkopie testen und freigeben oder ablehnen (Liste unten) | wartet auf Nutzer |
 
-### Test der Fassung 8.3 / 9.3 zu T7
+### Test der Fassung 8.4 / 9.4 zu T7
 
 - [ ] Beide Teile aktualisiert, Leiste erscheint bei SL und Spieler
 - [ ] Vorhandenes Journal, Beute und Kalender sind vollständig
 - [ ] Notiz speichern: „Notiz gespeichert“ erscheint
+- [ ] Münzen und Gegenstand eintragen: Die Felder leeren sich kurz danach, nichts steht doppelt da
+- [ ] Beim Spieler kurz das Internet trennen, Notiz speichern, wieder verbinden und unverändert noch einmal speichern: nur ein Eintrag
 - [ ] Verdeckter Gegner am Zug: beim Spieler ändert sich nichts, auch nicht die Rundenzahl
 - [ ] Zustand geben: Symbol erscheint am Token, zählt mit und verschwindet am Ende
 - [ ] Zustand eines NSC: Spieler sehen nichts, nach 👁 sehen sie ihn in der Leiste und am Token
@@ -62,6 +64,7 @@ T5, T6 und T9 sind Vorschläge, der Nutzer hat sie nicht beauftragt.
 
 ## Zuletzt erledigt
 
+- **T15:** Vierte Gegenprüfung umgesetzt (Mod 8.4, Browser-Skript 9.4, 31.12.2026), `REVIEW_CLAUDE_4.md`
 - **T14:** Dritte Gegenprüfung umgesetzt (Mod 8.3, Browser-Skript 9.3, 31.12.2026), `REVIEW_CLAUDE_3.md`
 - **T13:** Zustände von NSC je Token freigeben (Mod 8.2, Browser-Skript 9.2, 31.12.2026)
 - **T12:** Gegenprüfung von ChatGPT umgesetzt (Mod 8.1, Browser-Skript 9.1, 31.12.2026), `REVIEW_CLAUDE_2.md`

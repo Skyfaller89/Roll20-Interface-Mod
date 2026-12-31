@@ -4,6 +4,19 @@ Mod und Browser-Skript zählen getrennt. Bis 4.x hieß das Projekt „IniLeiste�
 
 ## Noch nicht freigegeben
 
+### Mod 8.4 · Browser-Skript 9.4 (gleicher Zweig)
+
+Aus der vierten Gegenprüfung von ChatGPT. Beide Teile zusammen aktualisieren.
+
+- **Gelöschte Zustände** aus Spielständen von 8.1 und 8.2 kommen nicht mehr zurück.
+- **Umbenannte Rollenangabe im Bogen:** wirkt sofort statt nach bis zu 30 Sekunden.
+- **Speichern nach Verbindungsabbruch:** Unverändert noch einmal abgeschickt, wird nichts doppelt angelegt. Beute bleibt im Feld stehen, bis die Mod sie bestätigt.
+- **Zwei Tabs:** Lange Texte, die gleichzeitig gespeichert werden, stören sich nicht mehr.
+- **Bögen, die nicht antworten:** Offene Abfragen bleiben begrenzt, Würfe der Spieler haben eigene Plätze.
+- **Anmeldung nach langer Pause:** Das Browser-Skript versucht es einmal je Minute weiter. Bis zu zwölf Tabs je Spieler warten gleichzeitig.
+- **Flächenschaden zurücknehmen:** Die Konzentration steht wieder an ihrer alten Stelle.
+- **Tests:** 7 neue Prüfungen je Tischart, neuer Oberflächentest `overlay_speichern.py`.
+
 ### Mod 8.3 · Browser-Skript 9.3 (gleicher Zweig)
 
 Aus der dritten Gegenprüfung von ChatGPT. Beide Teile zusammen aktualisieren.
