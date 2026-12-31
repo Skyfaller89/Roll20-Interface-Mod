@@ -42,6 +42,27 @@ const tests = {
     assert.equal(JSON.parse(w.camp.a.turnorder)[0].id, foe.id); assert.equal(w.inbox(w.P).length, n);
     assert.equal(w.chat.filter((m) => /möchte weiterschalten/.test(m)).length, 1);
   },
+  'T8: verdeckter Gegner am Rundenanfang faellt nicht auf': () => {
+    const w = setup(); const foe = w.T[5]; foe.a.layer = 'gmlayer'; w.join(w.G, w.P, w.Q); w.order(foe, w.T[0], w.T[1]); w.say('!leiste start');
+    assert.equal(w.last(w.P).round, 1); for (let i = 0; i < 2; i += 1) w.say('!leiste weiter');
+    const n = w.inbox(w.P).length; const c = w.pub().length; w.say('!leiste weiter');
+    assert.equal(JSON.parse(w.camp.a.turnorder)[0].id, foe.id); assert.equal(w.last(w.G).round, 2); assert.equal(w.last(w.P).round, 1); assert.equal(w.inbox(w.P).length, n); assert.equal(w.pub().length, c);
+    w.say('!leiste weiter'); assert.equal(w.last(w.P).round, 2); assert.equal(w.last(w.P).you, 'now');
+    w.say('!leiste zurueck'); w.say('!leiste zurueck'); assert.equal(w.last(w.P).round, 1); assert.equal(w.last(w.Q).you, 'now');
+    // Neuer Kampf, der mit einem Verdeckten beginnt: keine Rundenzahl vom letzten Kampf
+    w.say('!leiste runde 6'); assert.equal(w.last(w.P).round, 6); w.order(foe, w.T[0], w.T[1]); w.say('!leiste start'); assert.equal(w.last(w.P).round, 1);
+  },
+  'T8: sind alle sichtbar, geht es bei allen normal weiter': () => {
+    const w = setup(); w.join(w.G, w.P, w.Q); const o = [w.T[0], w.T[5], w.T[1]]; w.order(...o); w.say('!leiste start');
+    for (let i = 0; i < 7; i += 1) {
+      const g = w.last(w.G); const p = w.last(w.P);
+      assert.equal(p.list.findIndex((m) => m.active), i % 3); assert.equal(g.list.findIndex((m) => m.active), i % 3); assert.equal(p.round, 1 + Math.floor(i / 3)); assert.equal(g.round, p.round);
+      assert.equal(p.next, i % 3 === 0); w.say('!leiste weiter', [w.P, w.G, w.Q][i % 3].id);
+    }
+    // Wird der Verdeckte aufgedeckt, waehrend er dran ist, sehen es alle sofort
+    const foe = w.T[4]; foe.a.layer = 'gmlayer'; w.order(foe, w.T[0]); w.say('!leiste start'); assert.equal(w.last(w.P).list.length, 1);
+    foe.a.layer = 'objects'; w.tick(); assert.equal(w.last(w.P).list.length, 2); assert.equal(w.last(w.P).list.findIndex((m) => m.active), 0); assert.equal(w.last(w.P).next, false);
+  },
   'A3: Pointer und Ping nur an Spieler auf derselben Seite': async () => {
     const w = setup(); const prep = w.mk('page', { width: 20, height: 20, name: 'Geheime Karte' });
     w.join(w.G, w.P, w.Q); const seen = (p) => w.inbox(p).filter((m) => /INISPUR1|INIPING1/.test(m)).length;

@@ -1,4 +1,4 @@
-/* Interface Update 7.1 (frueher IniLeiste) - Mod-Teil. Laeuft nur zusammen mit dem Browser-Skript in Tampermonkey
+/* Interface Update 7.2 (frueher IniLeiste) - Mod-Teil. Laeuft nur zusammen mit dem Browser-Skript in Tampermonkey
  * Chat: !leiste  (oeffnet das Menue, nur fuer den SL)
  */
 /* global IniLeiste, on, state, Campaign, getObj, findObjs, createObj, sendChat, sendPing, playerIsGM, log, randomInteger, getSheetItem */
@@ -30,7 +30,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   const esc = (t) => String(t).replace(/[&<>"'@{}[\]%|()]/g, (c) => `&#${c.charCodeAt(0)};`);
   const whisper = (html) => sendChat(NAME, `/w gm ${html}`, null, { noarchive: true });
 
-  const freshState = () => ({ on: true, clients: {}, keys: {}, effect: true, marker: '', markers: { spieler: '', npc: '' }, roles: {}, factors: {}, spin: false, gallery: [], camera: false, round: 1,
+  const freshState = () => ({ on: true, clients: {}, keys: {}, effect: true, marker: '', markers: { spieler: '', npc: '' }, roles: {}, factors: {}, spin: false, gallery: [], camera: false, round: 1, roundPub: 1,
       hurt: true, skip: true, group: true, soon: true, hpBar: 3, turnTime: 0, turnAt: 0, turnAtPub: 0, pubTurn: '', foeSecret: true, shareInit: true, call: false, inits: {}, journal: { n: 0, rev: 0, on: 0, pub: 0, list: [], books: {} }, playerPins: true, ds: {}, acts: {}, useActs: true, loot: { n: 0, r: 0, on: 0, coins: {}, items: [], log: [] }, cal: { on: false }, effects: {}, undo: [], reinf: {}, markerSize: 1.5, layer: isJump() ? 'foreground' : 'objects', source: 'token', portraits: {}, objs: [] });
   const initState = () => {
     const defaults = freshState();
@@ -47,6 +47,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
       return out;
     };
     const now = fill(defaults, kind(old) === 'object' ? old : {});
+    if (old.roundPub === undefined) now.roundPub = now.round;
     ['journal', 'loot', 'cal', 'markers'].forEach((k) => { now[k] = fill(defaults[k], now[k]); });
     now.journal.list = now.journal.list.filter((e) => kind(e) === 'object');
     now.loot.items = now.loot.items.filter((e) => kind(e) === 'object');
@@ -488,7 +489,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     const gm = playerIsGM(pid);
     const who = gm ? 'sl' : playerPage(pid);          // alle auf derselben Seite sehen dieselbe Liste
     if (!lists[who]) lists[who] = overlayList(gm, pid);
-    return { next: mayAdvance(pid, true), gm, color: colorOf(pid), jrev: journalRev(gm), jpin: gm || S().playerPins || undefined, off: !S().on || undefined, round: S().round, wounds: S().hurt,
+    return { next: mayAdvance(pid, true), gm, color: colorOf(pid), jrev: journalRev(gm), jpin: gm || S().playerPins || undefined, off: !S().on || undefined, round: gm ? S().round : S().roundPub, wounds: S().hurt,
       time: S().turnTime ? { total: S().turnTime * 1000, at: gm ? S().turnAt : S().turnAtPub } : undefined,
       acts: actsFor(pid), ask: asksFor(pid), cal: calFor(gm), you: gm ? '' : roleOf(pid), roll: (!gm && S().call && missing(pid).length > 0) || undefined, list: lists[who] };
   };
@@ -1189,7 +1190,12 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     failed[name] = { text, at: Date.now() };
     log(`${NAME} (${name}): ${text}`);
   };
-  const STEPS = [['Runde', trackRound], ['Konzentration', checkConcentration], ['Todesrettung', checkDeaths], ['Verstärkung', bringReinforcements], ['Kamera', moveCamera],
+  // Die Runde der Spieler springt erst um, wenn eine sichtbare Figur dran ist. Sonst verriete sie einen verdeckten Zug.
+  const showRound = () => {
+    const o = readOrder();
+    if (!o.length || isOpen(o[0])) S().roundPub = S().round;
+  };
+  const STEPS = [['Runde', trackRound], ['Runde der Spieler', showRound], ['Konzentration', checkConcentration], ['Todesrettung', checkDeaths], ['Verstärkung', bringReinforcements], ['Kamera', moveCamera],
     ['Marker', () => updateRing()], ['Browser', () => syncOverlay()], ['Fehlendes Skript', () => remindScript()]];
   const safeDraw = () => {
     // Jeder Schritt fuer sich: Ein Fehler in einem Teil haelt die anderen nicht auf
@@ -2010,6 +2016,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
         saveOrder(sorted(readOrder(), false));
         S().acts = {};
         S().round = 1;
+        S().roundPub = 1;
         S().undo = [];
         S().call = false;
         S().pubTurn = '';
@@ -2231,8 +2238,8 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     });
     setInterval(safeDraw, CFG.pollMs);   // faengt auch Aenderungen durch andere Mods ab
     safeDraw();
-    log(`${NAME} 7.1 bereit. Menue im Chat: !leiste`);
-    whisper('<b>Interface Update 7.1 läuft.</b> Menü: <b>!leiste</b>');
+    log(`${NAME} 7.2 bereit. Menue im Chat: !leiste`);
+    whisper('<b>Interface Update 7.2 läuft.</b> Menü: <b>!leiste</b>');
   });
 
   return { redraw: safeDraw, next };
