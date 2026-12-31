@@ -31,6 +31,8 @@ Interface Update (früher „IniLeiste“) ist eine Erweiterung für Roll20. Sie
 - Marker um das Token am Zug: bläulich-weiß für Spieler, rot für NPC, automatischer Wechsel, dezenter Strahlenkranz, langsame Drehung statt Pulsieren.
 - Icon-Set der neuen Oberfläche: „Abenteuer“ in Weiß.
 - Pointer und Ping nutzen die Roll20-Farbe des jeweiligen Spielers. Die Tasten sind frei wählbar.
+- Ein verdeckter Gegner wird den Spielern weder angezeigt noch auf andere Weise verraten. Ist alles sichtbar, ist einfach die nächste Figur am Zug.
+- Zustände stehen in der Leiste **und** als Symbol am Token.
 - Spieler sehen im Journal nur Quests, von der SL Geteiltes und die Einträge der Gruppe.
 
 ## Funktionsumfang

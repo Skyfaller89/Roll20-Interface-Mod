@@ -4,6 +4,14 @@ Mod und Browser-Skript zählen getrennt. Bis 4.x hieß das Projekt „IniLeiste�
 
 ## Noch nicht freigegeben
 
+### Mod 7.3 (gleicher Zweig)
+
+- **Zustände am Token:** Zustände aus der Leiste erscheinen als Statussymbol am Token, bis 9 Runden mit Restdauer. Gegner bekommen nur Symbole, wenn ihre Zustände nicht verborgen sind. Neue Einstellung „Zustände am Token zeigen“.
+
+### Mod 7.2 (gleicher Zweig)
+
+- **Rundenzahl:** Für Spieler springt sie erst um, wenn eine sichtbare Figur dran ist.
+
 ### Mod 7.1 · Browser-Skript 8.1 (Zweig `entwicklung/mod-7.1-browser-8.1`)
 
 Aus dem gegenseitigen Review von ChatGPT und Claude. Beide Teile zusammen aktualisieren.

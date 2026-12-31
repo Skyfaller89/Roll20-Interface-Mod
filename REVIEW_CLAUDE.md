@@ -55,8 +55,8 @@ Die Mod rechnet etwas mehr, weil sie jetzt je Empfänger prüft. Beim Browser li
 
 ## Offen
 
-- **Rundenzähler:** Beginnt eine Runde mit einem verdeckten Gegner, springt die Runde für alle sichtbar um, während weiter die letzte sichtbare Figur markiert ist. Daraus lässt sich ein verdeckter Zug erraten.
-- **Weiterschalten:** Drückt ein Spieler „Nächster Zug“, während ein Verdeckter dran ist, passiert bei ihm nichts. Die SL bekommt einen Hinweis. Vorher verschwand der Knopf und verriet damit den Zug. Entscheidung des Nutzers.
+- **Rundenzähler:** erledigt in Mod 7.2.
+- **Weiterschalten:** Drückt ein Spieler „Nächster Zug“, während ein Verdeckter dran ist, passiert bei ihm nichts. Die SL bekommt einen Hinweis. Vorher verschwand der Knopf und verriet damit den Zug. Vom Nutzer so bestätigt: Verdecktes darf nicht verraten werden.
 - **B1:** Bei Namensgleichheit unter Spielern kann eine Nachricht samt Schlüssel beim Falschen landen. Sie enthält nichts Geheimes der SL, aber damit ließen sich Nachrichten an diese Person fälschen.
 - **B6:** `amazonaws.com` ist weit gefasst. Ältere Roll20-Bilder können dort liegen, deshalb erst mit echten Bildadressen prüfen.
 - **Im echten Roll20 zu prüfen:** SL-Markierungen (B3), getrennte Gruppen (Form von `playerspecificpages`), beide Charakterbögen, Zustellung bei gleichen Namen.

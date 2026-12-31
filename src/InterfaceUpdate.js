@@ -1,4 +1,4 @@
-/* Interface Update 7.2 (frueher IniLeiste) - Mod-Teil. Laeuft nur zusammen mit dem Browser-Skript in Tampermonkey
+/* Interface Update 7.3 (frueher IniLeiste) - Mod-Teil. Laeuft nur zusammen mit dem Browser-Skript in Tampermonkey
  * Chat: !leiste  (oeffnet das Menue, nur fuer den SL)
  */
 /* global IniLeiste, on, state, Campaign, getObj, findObjs, createObj, sendChat, sendPing, playerIsGM, log, randomInteger, getSheetItem */
@@ -31,7 +31,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   const whisper = (html) => sendChat(NAME, `/w gm ${html}`, null, { noarchive: true });
 
   const freshState = () => ({ on: true, clients: {}, keys: {}, effect: true, marker: '', markers: { spieler: '', npc: '' }, roles: {}, factors: {}, spin: false, gallery: [], camera: false, round: 1, roundPub: 1,
-      hurt: true, skip: true, group: true, soon: true, hpBar: 3, turnTime: 0, turnAt: 0, turnAtPub: 0, pubTurn: '', foeSecret: true, shareInit: true, call: false, inits: {}, journal: { n: 0, rev: 0, on: 0, pub: 0, list: [], books: {} }, playerPins: true, ds: {}, acts: {}, useActs: true, loot: { n: 0, r: 0, on: 0, coins: {}, items: [], log: [] }, cal: { on: false }, effects: {}, undo: [], reinf: {}, markerSize: 1.5, layer: isJump() ? 'foreground' : 'objects', source: 'token', portraits: {}, objs: [] });
+      hurt: true, skip: true, group: true, soon: true, hpBar: 3, turnTime: 0, turnAt: 0, turnAtPub: 0, pubTurn: '', foeSecret: true, shareInit: true, call: false, inits: {}, journal: { n: 0, rev: 0, on: 0, pub: 0, list: [], books: {} }, playerPins: true, ds: {}, acts: {}, useActs: true, loot: { n: 0, r: 0, on: 0, coins: {}, items: [], log: [] }, cal: { on: false }, effects: {}, tokenFx: true, marks: {}, undo: [], reinf: {}, markerSize: 1.5, layer: isJump() ? 'foreground' : 'objects', source: 'token', portraits: {}, objs: [] });
   const initState = () => {
     const defaults = freshState();
     const old = state[KEY] || {};
@@ -60,7 +60,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     state[KEY] = Object.assign(now, { ver: 13 });
   };
   // Beim Start vergessen, was zu geloeschten Tokens gehoert
-  const tidy = () => ['effects', 'ds', 'acts', 'reinf'].forEach((k) => Object.keys(S()[k]).forEach((id) => {
+  const tidy = () => ['effects', 'marks', 'ds', 'acts', 'reinf'].forEach((k) => Object.keys(S()[k]).forEach((id) => {
     if (!id.startsWith('c:') && !getObj('graphic', id)) delete S()[k][id];
   }));
 
@@ -657,6 +657,57 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     });
   };
 
+  // ---------- Zustaende als Statussymbol am Token ----------
+  // Zustand -> Standardsymbol von Roll20 und englischer Name. Hat das Spiel ein eigenes Symbol, das so heisst, gewinnt das.
+  const FX_ICONS = {
+    Vergiftet: ['chemical-bolt', 'poisoned'], Betäubt: ['pummeled', 'stunned'], Blind: ['bleeding-eye', 'blinded'], Taub: ['half-haze', 'deafened'],
+    Bezaubert: ['chained-heart', 'charmed'], Verängstigt: ['screaming', 'frightened'], Festgesetzt: ['fishing-net', 'restrained'], Gelähmt: ['padlock', 'paralyzed'],
+    Versteinert: ['frozen-orb', 'petrified'], Liegend: ['back-pain', 'prone'], Unsichtbar: ['ninja-mask', 'invisible'], Gepackt: ['grab', 'grappled'],
+    Bewusstlos: ['sleepy', 'unconscious'], Kampfunfähig: ['interdiction', 'incapacitated'], Erschöpft: ['snail', 'exhaustion'], Konzentration: ['stopwatch', 'concentration'],
+    Brennend: ['rolling-bomb', 'burning'], Verflucht: ['death-zone', 'cursed'], Gesegnet: ['angel-outfit', 'blessed']
+  };
+  const FX_DOTS = ['purple', 'pink', 'yellow', 'brown', 'green', 'blue'];      // fuer selbst benannte Zustaende, Farbpunkte gibt es immer
+  let library = { at: 0, list: [] };
+  const tokenIcons = () => {
+    if (Date.now() - library.at > 30000) {
+      let list = [];
+      try { list = JSON.parse(Campaign().get('token_markers') || '[]'); } catch (e) { /* dann nur die Standardsymbole */ }
+      library = { at: Date.now(), list: (Array.isArray(list) ? list : []).filter((x) => x && x.name && x.tag).map((x) => ({ n: String(x.name).trim().toLowerCase(), t: String(x.tag) })) };
+    }
+    return library.list;
+  };
+  const baseOf = (mark) => mark.replace(/@\d+$/, '');
+  // Gegner bekommen nur Symbole, wenn die Spieler deren Zustaende auch in der Leiste sehen duerfen
+  const marksFor = (tok) => {
+    if (!S().on || !S().tokenFx || (S().foeSecret && !controllers(tok).length)) return [];
+    const icons = tokenIcons();
+    const out = [];
+    const used = (t) => out.some((m) => baseOf(m) === t);
+    effectsOf(tok.id).forEach((f) => {
+      const [std, en] = FX_ICONS[f.n] || [];
+      const own = icons.find((x) => x.n === f.n.toLowerCase()) || (en && icons.find((x) => x.n === en));
+      let tag = own ? own.t : std;
+      if (!tag || (!own && icons.length && !icons.some((x) => x.t === tag)) || used(tag)) tag = FX_DOTS.find((x) => !used(x));
+      if (tag) out.push(f.l >= 1 && f.l <= 9 ? `${tag}@${f.l}` : tag);
+    });
+    return out;
+  };
+  // S().marks merkt sich je Token, welche Symbole von hier stammen. Alle anderen bleiben unangetastet.
+  const syncMarks = () => {
+    [...new Set(Object.keys(S().marks).concat(Object.keys(S().effects)))].forEach((id) => {
+      const tok = getObj('graphic', id);
+      if (!tok) { delete S().marks[id]; return; }
+      const mine = S().marks[id] || { want: '', set: [] };
+      const want = marksFor(tok).join();
+      if (want === mine.want) return;                 // nur bei Aenderungen schreiben, ein von Hand entferntes Symbol bleibt weg
+      const others = String(tok.get('statusmarkers') || '').split(',').filter((m) => m && !mine.set.includes(baseOf(m)));
+      const add = want.split(',').filter((m) => m && !others.some((o) => baseOf(o) === baseOf(m)));
+      tok.set({ statusmarkers: others.concat(add).join(',') });
+      if (want) S().marks[id] = { want, set: add.map(baseOf) };
+      else delete S().marks[id];
+    });
+  };
+
   // ---------- Trefferpunkte und Konzentration ----------
   const label = (tok) => esc(tok.get('name') || 'Token');
   const owners = (tok) => controllers(tok).filter((pid) => pid !== 'all' && !playerIsGM(pid));
@@ -1195,7 +1246,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     const o = readOrder();
     if (!o.length || isOpen(o[0])) S().roundPub = S().round;
   };
-  const STEPS = [['Runde', trackRound], ['Runde der Spieler', showRound], ['Konzentration', checkConcentration], ['Todesrettung', checkDeaths], ['Verstärkung', bringReinforcements], ['Kamera', moveCamera],
+  const STEPS = [['Runde', trackRound], ['Runde der Spieler', showRound], ['Konzentration', checkConcentration], ['Todesrettung', checkDeaths], ['Verstärkung', bringReinforcements], ['Zustände am Token', syncMarks], ['Kamera', moveCamera],
     ['Marker', () => updateRing()], ['Browser', () => syncOverlay()], ['Fehlendes Skript', () => remindScript()]];
   const safeDraw = () => {
     // Jeder Schritt fuer sich: Ein Fehler in einem Teil haelt die anderen nicht auf
@@ -1885,6 +1936,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     ['Kampf', 'hpBar', 'Balken mit den TP', 'Welcher Token-Balken die Trefferpunkte enthält. Stimmen Verletzungen oder Schaden nicht, ist hier meist der falsche Balken gewählt.', [[1, 'Balken 1'], [2, 'Balken 2'], [3, 'Balken 3']]],
     ['Spieler', 'hurt', 'Verletzungen zeigen', 'Porträts färben sich rot, je weniger TP eine Figur hat.'],
     ['Spieler', 'foeSecret', 'Zustände und Verletzungen der Gegner verbergen', 'An: Nur du siehst sie. Aus: Auch die Spieler sehen, wie angeschlagen ein Gegner ist.'],
+    ['Spieler', 'tokenFx', 'Zustände am Token zeigen', 'Zustände erscheinen auch als Symbol am Token, bis 9 Runden mit Restdauer. Bei Gegnern nur, wenn ihre Zustände nicht verborgen sind.'],
     ['Spieler', 'playerPins', 'Spieler dürfen Markierungen setzen', 'Spieler können zu Einträgen im Journal eine Markierung auf die Karte setzen.'],
     ['Marker', 'effect', 'Marker um das Token am Zug', 'Der Lichtkranz um die Figur, die gerade dran ist: blau-weiß für Spieler, rot für NPC. Bilder wählst du im Chat unter !leiste, Marker.'],
     ['Marker', 'markerSize', 'Größe des Markers', 'Im Verhältnis zum Token, von 1 bis 4. Normal ist 1.5.', [1, 4]],
@@ -2238,8 +2290,8 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     });
     setInterval(safeDraw, CFG.pollMs);   // faengt auch Aenderungen durch andere Mods ab
     safeDraw();
-    log(`${NAME} 7.2 bereit. Menue im Chat: !leiste`);
-    whisper('<b>Interface Update 7.2 läuft.</b> Menü: <b>!leiste</b>');
+    log(`${NAME} 7.3 bereit. Menue im Chat: !leiste`);
+    whisper('<b>Interface Update 7.3 läuft.</b> Menü: <b>!leiste</b>');
   });
 
   return { redraw: safeDraw, next };

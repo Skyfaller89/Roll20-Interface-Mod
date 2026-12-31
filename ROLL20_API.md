@@ -11,6 +11,7 @@
 - `getSheetItem` kann nie antworten. Deshalb gibt es eine Zeitgrenze.
 - Änderungen der Zugreihenfolge durch die Mod lösen kein eigenes Ereignis aus. Deshalb wird jede Sekunde geprüft.
 - `Campaign().get('playerspecificpages')` ist `false` oder ordnet Spielern Seiten zu. Die Mod liest es als Objekt und als JSON-Text.
+- Statussymbole: `statusmarkers` ist eine Liste mit Kommas, `@1` bis `@9` hängt eine Zahl an. `Campaign().get('token_markers')` liefert alle Symbole des Spiels, eigene heißen `Name::Nummer`. Farbpunkte gibt es immer, das Standardset lässt sich entfernen.
 - Klammern, `|` und `}` in Abfragen (`?{…}`) stören Roll20. Texte darin mit `esc()` behandeln.
 
 ## Chatbefehle
@@ -92,9 +93,11 @@ Aktuelle Stufe: `ver: 13`. Vorgaben in `freshState()`, beschädigte Werte ersetz
 | `on`, `round`, `turnTime`, `turnAt`, `turnAtPub`, `pubTurn`, `call` | Ablauf des Kampfs |
 | `clients`, `keys` | angemeldete Browser und ihre Schlüssel (**geheim halten**) |
 | `effects`, `undo` | Zustände je Token, Verlauf fürs Zurückgehen |
+| `marks` | je Token `{ want, set[] }`: Statussymbole, die von der Mod stammen |
+| `roundPub` | Runde, wie die Spieler sie sehen |
 | `reinf`, `ds`, `acts`, `inits` | Verstärkung, Todesrettung, Aktionen, Initiativeboni |
 | `effect`, `marker`, `markers`, `gallery`, `factors`, `roles`, `spin`, `markerSize`, `layer` | Marker |
-| `hurt`, `skip`, `group`, `soon`, `hpBar`, `foeSecret`, `shareInit`, `useActs`, `camera`, `source`, `playerPins` | Einstellungen |
+| `hurt`, `skip`, `group`, `soon`, `hpBar`, `foeSecret`, `shareInit`, `useActs`, `camera`, `source`, `playerPins`, `tokenFx` | Einstellungen |
 | `journal` | `{ n, rev, on, pub, list[], books }`, `on` und `pub` sind Nummer und Stand für Spieler |
 | `loot` | `{ n, r, g, on, coins, items[], log[] }` |
 | `cal` | `{ on, day, region, w, trip }` |

@@ -63,6 +63,32 @@ const tests = {
     const foe = w.T[4]; foe.a.layer = 'gmlayer'; w.order(foe, w.T[0]); w.say('!leiste start'); assert.equal(w.last(w.P).list.length, 1);
     foe.a.layer = 'objects'; w.tick(); assert.equal(w.last(w.P).list.length, 2); assert.equal(w.last(w.P).list.findIndex((m) => m.active), 0); assert.equal(w.last(w.P).next, false);
   },
+  'T10: Zustaende erscheinen als Symbol am Token': () => {
+    const w = setup(); w.join(w.G, w.P); const [a, b] = w.T; const foe = w.T[5]; const sm = (t) => t.a.statusmarkers || ''; const z = (t, x) => w.say(`!leiste zustand ${x}`, undefined, sel(t));
+    a.a.statusmarkers = 'red,dead,skull@2'; w.order(a, b, foe); w.say('!leiste start');
+    z(a, 'Vergiftet 2'); assert.equal(sm(a), 'red,dead,skull@2,chemical-bolt@2'); assert.equal(w.last(w.P).list[0].fx[0].n, 'Vergiftet'); assert.equal(sm(b), '');
+    z(a, 'Konzentration 0'); z(a, 'Mein Fluch 12'); assert.equal(sm(a), 'red,dead,skull@2,chemical-bolt@2,stopwatch,purple');
+    // Dauer laeuft mit, auch rueckwaerts, am Ende verschwindet nur das eigene Symbol
+    w.say('!leiste weiter'); assert(sm(a).includes('chemical-bolt@1')); w.say('!leiste zurueck'); assert(sm(a).includes('chemical-bolt@2')); for (let i = 0; i < 6; i += 1) w.say('!leiste weiter');
+    assert(!sm(a).includes('chemical-bolt')); assert(sm(a).startsWith('red,dead,skull@2,')); w.say('!leiste zustandweg alle'); assert.equal(sm(a), 'red,dead,skull@2'); assert.deepEqual(w.S().marks, {});
+    // Eigenes Symbol der SL mit demselben Bild bleibt auch danach stehen, ein von Hand entferntes kommt nicht zurueck
+    b.a.statusmarkers = 'sleepy'; z(b, 'Bewusstlos 0'); assert.equal(sm(b), 'sleepy'); w.say('!leiste zustandweg alle'); assert.equal(sm(b), 'sleepy');
+    z(a, 'Blind 3'); a.a.statusmarkers = 'red'; w.tick(); w.tick(); assert.equal(sm(a), 'red'); w.say('!leiste zustandweg alle'); assert.equal(sm(a), 'red');
+  },
+  'T10: Symbole verraten keine Zustaende von Gegnern und lassen sich abschalten': () => {
+    const w = setup(); w.join(w.G, w.P); const [a] = w.T; const foe = w.T[5]; foe.a.controlledby = ''; const sm = (t) => t.a.statusmarkers || ''; w.order(a, foe);
+    w.say('!leiste zustand Gelähmt 1', undefined, sel(a, foe)); assert.equal(sm(foe), ''); assert.equal(sm(a), 'padlock@1');
+    w.say('!leiste gegnerinfo'); assert.equal(sm(foe), 'padlock@1'); w.say('!leiste gegnerinfo'); assert.equal(sm(foe), '');
+    w.say('!leiste stelle tokenFx aus'); assert.equal(sm(a), ''); w.say('!leiste stelle tokenFx an'); assert.equal(sm(a), 'padlock@1'); w.say('!leiste aus'); assert.equal(sm(a), ''); w.say('!leiste an'); assert.equal(sm(a), 'padlock@1');
+    let n = 0; const set = a.set; a.set = function f(...x) { n += 1; return set.apply(this, x); }; for (let i = 0; i < 5; i += 1) w.tick(); assert.equal(n, 0, 'keine Schreibzugriffe im Leerlauf');
+  },
+  'T10: eigene Symbolsets und fehlendes Standardset': () => {
+    const run = (markers, ...fx) => { const w = setup({ vorher: ({ camp }) => { camp.a.token_markers = markers; } }); fx.forEach((x) => w.say(`!leiste zustand ${x}`, undefined, sel(w.T[0]))); return w.T[0].a.statusmarkers; };
+    const own = JSON.stringify([{ id: 5, name: 'Poisoned', tag: 'Poisoned::5' }, { id: 6, name: 'gelähmt', tag: 'gelaehmt::6' }, { id: 7, name: 'Mein Fluch', tag: 'Fluch::7' }]);
+    assert.equal(run(own, 'Vergiftet 3', 'Gelähmt 0', 'Mein Fluch 2', 'Blind 1'), 'Poisoned::5@3,gelaehmt::6,Fluch::7@2,purple@1');
+    assert.equal(run('kaputt', 'Vergiftet 3'), 'chemical-bolt@3'); assert.equal(run('null', 'Liegend 0'), 'back-pain');
+    assert.equal(run(undefined, ...Array.from({ length: 9 }, (x, i) => `Eigen${'abcdefghi'[i]} 1`)).split(',').length, 6, 'mehr Punkte als Farben: Rest nur in der Leiste');
+  },
   'A3: Pointer und Ping nur an Spieler auf derselben Seite': async () => {
     const w = setup(); const prep = w.mk('page', { width: 20, height: 20, name: 'Geheime Karte' });
     w.join(w.G, w.P, w.Q); const seen = (p) => w.inbox(p).filter((m) => /INISPUR1|INIPING1/.test(m)).length;

@@ -22,7 +22,7 @@ setO([{id:A.id,pr:21},{id:H.id,pr:19},{id:B.id,pr:15},{id:C.id,pr:9},{id:'-1',cu
 const all=()=>Object.values(objs).slice(base);const made=()=>all().filter(o=>o.a.layer&&o.a.layer!=='gmlayer');const gmo=()=>all().filter(o=>o.a.layer==='gmlayer'&&!o.a.name);
 ev['change:campaign:turnorder'].forEach(f=>f());await wait(700);
 assert.equal(made().filter(o=>o.a._type!=='pathv2'&&o.a._type!=='path').length,0,'nichts ausser dem Marker auf der Karte');assert.equal(made().length,1);assert.equal(VS(),'21,15,9,1');assert.equal(VS(1),'21,19,15,9,1');
-assert(chat.some(m=>/Interface Update 7\.2 läuft/.test(m)));
+assert(chat.some(m=>/Interface Update 7\.3 läuft/.test(m)));
 const ringO=()=>made().filter(o=>(o.a.points||o.a.path||'').length>400||/images\/77\//.test(o.a.imgsrc||''));
 const cx=o=>o.a.x??o.a.left;
 assert.equal(ringO().length,1);assert(cx(ringO()[0])===700);
@@ -133,7 +133,7 @@ console.log("bis Kalender");
 // Hinweis bei fehlendem Browser-Skript
 {const D=vm.runInContext('Date',c),real=D.now.bind(D),cl={...S1.clients};let off=0;D.now=()=>real()+off;const on=Object.values(objs).filter(o=>o.a._type==='player'&&o.a._online);on.forEach(p=>S1.clients[p.id]=true);ev2();const h=()=>chat.filter(m=>/Browser-Skript nicht aktiv|läuft das Browser-Skript/.test(m)).length;const h0=h();delete S1.clients[P.id];ev2();assert.equal(h(),h0);off=46000;ev2();ev2();assert.equal(h(),h0+2);assert(chat.at(-1).startsWith('/w gm <b>Pia'));S1.clients[P.id]=true;ev2();off=99000;ev2();assert.equal(h(),h0+2);D.now=real;S1.clients=cl;}
 // Einstellungen
-{const cfg=()=>{const all=chat.filter(m=>m.startsWith('/w "SL" INIJRN1')).map(m=>/INIJRN1:(\d+):(\d+):(\d+):([\w%.-]+):/.exec(m));const no=all.at(-1)[1];return JSON.parse(decodeURIComponent(all.filter(m=>m[1]===no).map(m=>m[4]).join(''))).cfg;};say('!leiste cfg',G.id);const l=cfg();assert(l.length===17&&l.every(x=>x.v!==undefined&&x.x.length>20&&x.n));const alt=Object.fromEntries(l.map(x=>[x.k,x.v]));
+{const cfg=()=>{const all=chat.filter(m=>m.startsWith('/w "SL" INIJRN1')).map(m=>/INIJRN1:(\d+):(\d+):(\d+):([\w%.-]+):/.exec(m));const no=all.at(-1)[1];return JSON.parse(decodeURIComponent(all.filter(m=>m[1]===no).map(m=>m[4]).join(''))).cfg;};say('!leiste cfg',G.id);const l=cfg();assert(l.length===18&&l.every(x=>x.v!==undefined&&x.x.length>20&&x.n));const alt=Object.fromEntries(l.map(x=>[x.k,x.v]));
 const n=chat.length;say('!leiste cfg',P.id);say('!leiste stelle hurt aus',P.id);say('!leiste einstellungen',P.id);say('!leiste standard ja',P.id);assert.equal(chat.length,n);assert.equal(S1.hurt,alt.hurt);
 for(const x of l){const w=x.o===undefined||x.o===null?(x.v?'aus':'an'):Array.isArray(x.o[0])?String(x.o.find(o=>o[0]!==x.v)[0]):x.k==='turnTime'?'90':'2';say(`!leiste stelle ${x.k} ${w} cfg`,G.id);const v=cfg().find(q=>q.k===x.k).v;assert.notDeepEqual(v,x.v,x.k);assert.equal(typeof v,typeof x.v,x.k);say(`!leiste stelle ${x.k} ${typeof x.v==='boolean'?(x.v?'an':'aus'):x.v} cfg`,G.id);assert.equal(S1[x.k],x.v,x.k);}
 for(const w of ['turnTime 3','turnTime 9999','markerSize 9','hpBar 4','layer walls','hurt vielleicht','journal an','__proto__ an','clients an']){const b=JSON.stringify(alt);say('!leiste stelle '+w);assert.equal(JSON.stringify(Object.fromEntries(l.map(x=>[x.k,S1[x.k]]))),b,w);assert(typeof S1.journal==='object');}

@@ -22,7 +22,7 @@ Ein Modul `InterfaceUpdate`, gegliedert in: Einstellungen (`CFG`), Daten lesen, 
 
 **Ablauf:** `on('ready')` → `initState()` → `tidy()` → `clear()` (löscht alte, selbst erzeugte Objekte) → Ereignisse anmelden → jede Sekunde und nach jedem Befehl `safeDraw()`.
 
-`safeDraw()` führt die Schritte aus `STEPS` nacheinander aus: Runde, Konzentration, Todesrettung, Verstärkung, Kamera, Marker, Browser, Fehlendes Skript. Jeder Schritt ist einzeln abgesichert, ein Fehler hält die anderen nicht auf. Derselbe Fehler wird höchstens einmal pro Minute gemeldet.
+`safeDraw()` führt die Schritte aus `STEPS` nacheinander aus: Runde, Runde der Spieler, Konzentration, Todesrettung, Verstärkung, Zustände am Token, Kamera, Marker, Browser, Fehlendes Skript. Jeder Schritt ist einzeln abgesichert, ein Fehler hält die anderen nicht auf. Derselbe Fehler wird höchstens einmal pro Minute gemeldet.
 
 | Funktion | Aufgabe |
 |---|---|
@@ -33,6 +33,8 @@ Ein Modul `InterfaceUpdate`, gegliedert in: Einstellungen (`CFG`), Daten lesen, 
 | `syncOverlay()` | vergleicht je Empfänger genau das, was er sehen darf, und sendet nur bei Änderungen |
 | `onChat()` | alle Befehle; Spielerbefehle stehen vor der SL-Prüfung, der Rest dahinter |
 | `remindScript()` | meldet nach 45 Sekunden, wem das Browser-Skript fehlt |
+
+**Statussymbole:** `syncMarks()` überträgt Zustände auf `statusmarkers` der Tokens, nur in dieser Richtung. `S().marks` merkt sich die eigenen Symbole, alle anderen bleiben unangetastet. Geschrieben wird nur bei Änderungen.
 
 **Zeichnen auf der Karte:** nur noch der Marker um das Token am Zug. Ein öffentlicher Marker (`pub`) liegt auf der eingestellten Ebene, ein zweiter (`gm`) auf der SL-Ebene, wenn ein Verdeckter dran ist. Animierte WebM drehen sich selbst und kosten keine Schreibzugriffe.
 
