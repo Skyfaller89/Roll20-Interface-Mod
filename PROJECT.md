@@ -34,6 +34,9 @@ Interface Update (früher „IniLeiste“) ist eine Erweiterung für Roll20. Sie
 - Ein verdeckter Gegner wird den Spielern weder angezeigt noch auf andere Weise verraten. Ist alles sichtbar, ist einfach die nächste Figur am Zug.
 - Gegnerbögen für die SL nach dem Vorbild von D&D Beyond: Sie öffnen sich mit der Initiative, kleiner dargestellt, minimierbar und ausblendbar.
 - Zustände stehen in der Leiste **und** als Symbol am Token.
+- Zustände von NSC sieht nur die SL, bis sie das Token für die Spieler freigibt.
+- Sind zwei Spielernamen gleich, darf die Leiste dieser Spieler pausieren, bis ein Name geändert ist.
+- Nebel und Sichtlinien zählen vorerst nicht als „verdeckt“.
 - Spieler sehen im Journal nur Quests, von der SL Geteiltes und die Einträge der Gruppe.
 
 ## Funktionsumfang

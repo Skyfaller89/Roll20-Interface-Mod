@@ -4,6 +4,11 @@ Mod und Browser-Skript zählen getrennt. Bis 4.x hieß das Projekt „IniLeiste�
 
 ## Noch nicht freigegeben
 
+### Mod 8.2 · Browser-Skript 9.2 (gleicher Zweig)
+
+- **Zustände von NSC je Token freigeben:** Zuerst sieht sie nur die SL, auch wenn ein Spieler den NSC steuert. Freigeben mit 👁 im Gegnerbogen, an der Figur in der Leiste oder für gewählte Tokens unter Extras. Gilt für Leiste und Statussymbol am Token.
+- An der Figur in der Leiste ist bei Gruppen jetzt immer die Figur vorgewählt, die am Zug ist.
+
 ### Mod 8.1 · Browser-Skript 9.1 (gleicher Zweig)
 
 Aus der Gegenprüfung von ChatGPT. Beide Teile zusammen aktualisieren.

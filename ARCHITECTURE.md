@@ -36,6 +36,8 @@ Ein Modul `InterfaceUpdate`, gegliedert in: Einstellungen (`CFG`), Daten lesen, 
 
 **Gegnerbögen:** Das Browser-Skript fragt mit `bogen` nach den NSC, deren Bogen im SL-Modell unter `who[].c` steht. `readFoe()` liest `sheet2014()` (einzelne Attribute) oder `sheet2024()` (Attribut `store`, Angriffe und RK bevorzugt über `getSheetItem`) und liefert für beide dieselbe Form. Höchstens vier Bögen werden gleichzeitig gelesen. Nicht lesbare Werte sind `null`, nie geraten. Jeder Wurf nennt die Prüfsumme `rev` des angezeigten Bogens; passt sie nicht mehr, wird neu geladen statt gewürfelt. Nur die SL darf fragen und würfeln, geprüft vor und nach dem Lesen. Angezeigt wird in `showFoes()`, der Zustand des Fensters liegt in den persönlichen Einstellungen.
 
+**Zustände von NSC:** `fxOpen(tok)` entscheidet für Leiste und Statussymbol, ob Spieler sie sehen. Die Wahl der SL am Token (`fxSee`) geht vor, sonst gilt `foeSecret`.
+
 **Statussymbole:** `syncMarks()` überträgt Zustände auf `statusmarkers` der Tokens, nur in dieser Richtung. `S().marks` merkt sich die eigenen Symbole, alle anderen bleiben unangetastet. Geschrieben wird nur bei Änderungen.
 
 **Stand je Seite:** `S().pages` hält für jede Spielerseite fest, wer dort sichtbar am Zug ist, dazu Runde und Uhr. Alles, was Spieler sehen, geht über `pageState(page)` und `publicEntry(o, page)`. Es ändert sich nur, wenn auf dieser Seite eine sichtbare Figur drankommt.

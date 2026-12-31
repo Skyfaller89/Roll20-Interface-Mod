@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Interface Update für Roll20
 // @namespace    inileiste
-// @version      9.1
-// @description  Feste Leiste mit Initiative, Heiltränken, Ansichten, neues Interface, Aktionen, Journal, Beute, Kalender, Pointer und Ping. Läuft nur zusammen mit der Mod Interface Update ab 8.1 im Spiel.
+// @version      9.2
+// @description  Feste Leiste mit Initiative, Heiltränken, Ansichten, neues Interface, Aktionen, Journal, Beute, Kalender, Pointer und Ping. Läuft nur zusammen mit der Mod Interface Update ab 8.2 im Spiel.
 // @match        https://app.roll20.net/editor
 // @match        https://app.roll20.net/editor/*
 // @run-at       document-idle
@@ -14,7 +14,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '9.1';
+  const VERSION = '9.2';
   if (typeof document === 'undefined') { // versehentlich als Roll20-Mod eingefügt
     log('FALSCHE DATEI: Das ist das Browser-Skript für Tampermonkey. Hier gehört InterfaceUpdate.js hinein.');
     return;
@@ -271,6 +271,7 @@
     .foe1 .abil{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin:8px 0;text-align:center;font-size:12px}
     .foe1 .abil b{display:block;color:#d9b45a}.foe1 .abil button{width:100%;min-width:0;height:22px;margin-top:3px;padding:0;font-size:12px}
     .foe1 .roll{display:inline-block;height:auto;min-height:22px;margin:2px 4px 2px 0;padding:1px 7px;background:#2c2618;border-color:#d9b45a;font-size:12px}
+    .foes .see{opacity:.45}.foes .see[aria-pressed=true]{opacity:1;background:#d9b45a;color:#151f22}
     .foes button:disabled{opacity:.5;cursor:default}
     .foes :focus-visible{outline:2px solid #d9b45a;outline-offset:1px}
     button.foetab{position:fixed;right:auto;width:auto;height:32px;padding:0 11px;border-radius:16px;border-color:#d9b45a;background:#2c2618;font-size:13px;z-index:5}
@@ -654,7 +655,7 @@
     if (!m || !m.who || !m.who.length) { cardPop.hidden = true; return; }
     const pick = document.createElement('select');
     pick.setAttribute('aria-label', 'Figur');
-    const alive = m.nth ? m.who[m.nth - 1] : m.who[0];
+    const alive = m.who.find((w) => w.a) || m.who[0];
     m.who.forEach((w) => pick.append(new Option(`${w.n}${w.h ? ` (${w.h} TP)` : ''}`, w.i, false, w === alive)));
     pick.style.marginTop = '0';
     const close = () => { cardPop.hidden = true; };
@@ -680,6 +681,18 @@
       say(`!leiste zustandfuer ${pick.value} ${lasts.value.trim()} ${cond.value}`);
       close();
     }));
+    // Wer sieht die Zustände dieser Figur? Nur bei NSC, Spielerfiguren sind immer offen.
+    const see = document.createElement('select');
+    see.setAttribute('aria-label', 'Zustände sichtbar für');
+    see.append(new Option('Zustände: nur SL', 'sl'), new Option('Zustände: SL und Spieler', 'alle'));
+    const showSee = () => {
+      const w = m.who.find((q) => q.i === pick.value) || {};
+      see.hidden = w.v === undefined;
+      see.value = w.v ? 'alle' : 'sl';
+    };
+    see.addEventListener('change', () => { say(`!leiste sicht ${see.value} ${pick.value}`); close(); });
+    pick.addEventListener('change', showSee);
+    showSee();
     const flasks = document.createElement('div');
     flasks.className = 'line';
     flasks.append(...POTIONS.map(([id, name, dice, color, fill], n) => {
@@ -721,7 +734,7 @@
         more.push(line);
       });
     }
-    cardPop.replaceChildren(pick, row, flasks, cond, row2, ...more, wide('wide', 'Zum Token springen', () => { say(`!leiste zeige ${pick.value}`); close(); }));
+    cardPop.replaceChildren(pick, row, flasks, cond, row2, see, ...more, wide('wide', 'Zum Token springen', () => { say(`!leiste zeige ${pick.value}`); close(); }));
     cardPop.style.left = `${Math.max(0, Math.min(x, (parseFloat(bar.style.width) || 0) - 224))}px`;
     amount.focus();
   };
@@ -1764,14 +1777,21 @@
     hurt.classList.add('hurt');
     heal.classList.add('heal');
     n.addEventListener('keydown', (e) => { if (e.key === 'Enter') go('schaden'); });
-    row.append(name, hp, n, hurt, heal);
+    const see = foeBtn('👁', '', () => say(`!leiste sicht ${see.getAttribute('aria-pressed') === 'true' ? 'sl' : 'alle'} ${w.i}`));
+    see.classList.add('see');
+    row.append(name, see, hp, n, hurt, heal);
+    const seen = (on) => {
+      see.setAttribute('aria-pressed', String(on));
+      see.title = on ? 'Zustände: SL und Spieler sehen sie. Klick: nur SL' : 'Zustände: nur SL sieht sie. Klick: für Spieler freigeben';
+      see.setAttribute('aria-label', `Zustände von ${name.textContent} für Spieler sichtbar`);
+    };
     const named = (text) => {
       if (name.textContent === text) return;
       name.textContent = text;
       n.setAttribute('aria-label', `TP-Änderung für ${text}`);
       [[name, `Würfe für ${text}`], [hurt, `Schaden für ${text}`], [heal, `Heilung für ${text}`]].forEach(([b, t]) => { b.title = t; b.setAttribute('aria-label', t); });
     };
-    return { row, name, hp, named };
+    return { row, name, hp, named, seen };
   };
   const fact = (name, text) => {
     const p = document.createElement('p');
@@ -1885,6 +1905,7 @@
         if (!c.rows.has(w.i)) { const r = lifeRow(w, () => { c.pick = w.i; showFoes(); }); c.rows.set(w.i, r); c.lives.append(r.row); }
         const r = c.rows.get(w.i);
         r.named(w.n);
+        r.seen(Boolean(w.v));
         r.name.setAttribute('aria-pressed', String(w.i === c.tok));
         r.row.classList.toggle('one', g.who.length < 2);
         r.hp.textContent = w.h ? `${w.h} TP` : 'ohne TP';

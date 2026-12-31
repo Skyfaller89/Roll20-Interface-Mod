@@ -22,7 +22,7 @@ setO([{id:A.id,pr:21},{id:H.id,pr:19},{id:B.id,pr:15},{id:C.id,pr:9},{id:'-1',cu
 const all=()=>Object.values(objs).slice(base);const made=()=>all().filter(o=>o.a.layer&&o.a.layer!=='gmlayer');const gmo=()=>all().filter(o=>o.a.layer==='gmlayer'&&!o.a.name);
 ev['change:campaign:turnorder'].forEach(f=>f());await wait(700);
 assert.equal(made().filter(o=>o.a._type!=='pathv2'&&o.a._type!=='path').length,0,'nichts ausser dem Marker auf der Karte');assert.equal(made().length,1);assert.equal(VS(),'21,15,9,1');assert.equal(VS(1),'21,19,15,9,1');
-assert(chat.some(m=>/Interface Update 8\.1 läuft/.test(m)));
+assert(chat.some(m=>/Interface Update 8\.2 läuft/.test(m)));
 const ringO=()=>made().filter(o=>(o.a.points||o.a.path||'').length>400||/images\/77\//.test(o.a.imgsrc||''));
 const cx=o=>o.a.x??o.a.left;
 assert.equal(ringO().length,1);assert(cx(ringO()[0])===700);

@@ -61,8 +61,12 @@ with sync_playwright() as p:
     # F9: gewuerfelt wird fuer die Figur am Zug, sonst die angeklickte, sonst die erste lebende
     def zwei(akt='', h1='59/59'): r = oger(h1); r[4][1 if akt == '-o2' else 0].update(a=1 if akt else None); return r
     klaue = lambda: (pg.locator('.foe1').first.get_by_role('button', name='Große Keule würfeln').click(), sent()[-1].split()[2])[1]
-    go([haku, zwei('-o2')], 'oger'); J(dict(foe=OGER)); sent(); assert klaue() == '-o2'; assert W.locator('.aim[aria-pressed=true]').inner_text() == 'Oger 2'; pg.screenshot(path='tests/out/g5.png')
+    go([haku, zwei('-o2')], 'oger'); J(dict(foe=OGER)); sent(); assert klaue() == '-o2'; assert W.locator('.aim[aria-pressed=true]').inner_text() == 'Oger 2'; 0
     B('Würfe für Oger 1').click(); assert klaue() == '-o1'; go([haku, zwei()], 'haku'); assert klaue() == '-o1'; go([haku, zwei('-o2')], 'oger'); assert klaue() == '-o2'; go([haku, zwei('', '0/59')], 'haku'); assert klaue() == '-o2', 'besiegt wird uebergangen'
+    # F11: Zustaende je Token freigeben, im Gegnerbogen und an der Karte in der Leiste
+    e = B('Zustände von Oger 1 für Spieler sichtbar'); assert e.get_attribute('aria-pressed') == 'false'; sent(); e.click(); assert sent() == ['!leiste sicht alle -o1']; v = zwei('', '0/59'); v[4][0]['v'] = 1; v[4][1]['v'] = 0; go([haku, v], 'haku'); assert e.get_attribute('aria-pressed') == 'true'; e.click(); assert sent() == ['!leiste sicht sl -o1']
+    B('Gegnerbögen kleiner').hover(); pg.mouse.wheel(0, -2000); g = W.locator('.grip b').bounding_box(); pg.mouse.move(g['x'] + 20, g['y'] + 8); pg.mouse.down(); pg.mouse.move(120, 160, steps=4); pg.mouse.up(); W.locator('.scroll').evaluate('e=>{e.scrollTop=0}'); pg.wait_for_timeout(150); pg.screenshot(path='tests/out/g5.png')
+    pg.locator('.card').nth(1).click(); q = pg.get_by_label('Zustände sichtbar für'); assert q.input_value() == 'alle'; pg.get_by_label('Figur', exact=True).select_option('-o2'); assert q.input_value() == 'sl'; pg.screenshot(path='tests/out/g7.png'); q.select_option('alle'); assert sent() == ['!leiste sicht alle -o2']; pg.locator('.card').first.click(); assert not q.is_visible(); pg.locator('.card').first.click()
     # F7: fehlende Werte als Strich ohne Wurf
     J(dict(foe=dict(OGER, rev='r2', ab=[[19, 4, 4], [None, None, 0]] + [[None] * 3] * 4, sk=[['Wahrnehmung', None]], sec=[dict(t='Aktionen', a=[dict(n='Strahl', hq=True, dmg=[dict(d='2d8+?', t='Kälte')])])]))); o = pg.locator('.foe1').first
     for q in ('Probe GES', 'Wahrnehmung würfeln', 'Strahl würfeln'): assert o.get_by_role('button', name=q).is_disabled(), q

@@ -343,6 +343,18 @@ const tests = {
     w.c.getSheetItem = async () => undefined; w.attrs(c, { store: { integrants: { integrants: I } } }); const g = await read(); assert.equal(g.v, '2024'); assert.deepEqual(g.ab[1], [null, null, null]); const [s1, s2, s3] = g.sec[0].a; assert(s1.hq && s1.dmg[0].d === '2d8+?'); assert(s2.hq, 'Uebungsbonus unbekannt'); assert.equal(s3.hit, 4);
     w.attrs(c, { store: '{kaputt' }); assert((await read()).none, 'unlesbarer Bogen 2024 wird nicht als 2014 gedeutet');
   },
+  'F11: Zustaende von NSC erst nach Freigabe am Token': () => {
+    const w = setup(); w.join(w.G, w.P, w.Q); const [a, , , , x, y] = w.T; const sm = (t) => t.a.statusmarkers || ''; w.ch[4].a.controlledby = w.P.id; w.ch[5].a.controlledby = ''; w.order(a, x, y); w.say('!leiste start');
+    const fx = (p) => w.last(p).list.map((m) => m.fx.map((f) => f.n).join()).join('|'); w.say('!leiste zustand Blind 2', undefined, sel(a, x, y));
+    // x ist ein NSC, den Pia steuert: trotzdem verborgen, auch fuer Pia
+    assert.equal(fx(w.G), 'Blind|Blind|Blind'); for (const p of [w.P, w.Q]) assert.equal(fx(p), 'Blind||'); assert.equal(sm(a), 'bleeding-eye@2'); assert.equal(sm(x) + sm(y), ''); assert(!JSON.stringify(w.last(w.P)).includes('"v"'));
+    assert.deepEqual(w.last(w.G).list.map((m) => m.who[0].v), [undefined, 0, 0]);
+    w.say(`!leiste sicht alle ${x.id}`, w.P.id); assert.equal(fx(w.P), 'Blind||', 'nur die SL gibt frei');
+    w.say(`!leiste sicht alle ${x.id}`); assert.equal(fx(w.P), 'Blind|Blind|'); assert.equal(sm(x), 'bleeding-eye@2'); assert.equal(sm(y), ''); w.say('!leiste sicht alle', undefined, sel(a, y)); assert.equal(fx(w.Q), 'Blind|Blind|Blind'); assert.equal(w.S().fxSee[a.id], undefined);
+    w.say(`!leiste sicht sl ${x.id}`); assert.equal(fx(w.P), 'Blind||Blind'); assert.equal(sm(x), ''); w.say('!leiste gegnerinfo'); assert.equal(fx(w.P), 'Blind||Blind', 'Wahl am Token geht vor');
+    // Legt die SL den NSC als Spielerfigur fest, gilt er als Verbuendeter
+    w.S().roles[x.a.represents] = 'spieler'; w.tick(); assert.equal(fx(w.P), 'Blind|Blind|Blind');
+  },
   'F9: die Figur am Zug ist gekennzeichnet': () => {
     const w = setup(); w.join(w.G, w.P); const [x, y] = [w.T[5], w.T[6]]; [w.ch[5], w.ch[6]].forEach((c) => { c.a.controlledby = ''; }); y.a.represents = x.a.represents; y.a.name = x.a.name; y.a.imgsrc = x.a.imgsrc;
     w.camp.a.turnorder = JSON.stringify([{ id: x.id, pr: 9 }, { id: y.id, pr: 9 }, { id: w.T[0].id, pr: 3 }]); w.say('!leiste start'); w.say('!leiste weiter'); const who = w.last(w.G).list.flatMap((m) => m.who); assert.deepEqual(who.filter((m) => m.a).map((m) => m.i), [y.id]); assert(!JSON.stringify(w.last(w.P)).includes('"who"'));

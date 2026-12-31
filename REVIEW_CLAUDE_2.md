@@ -48,3 +48,9 @@ Alle 13 Befunde treffen im Kern zu. Zwölf neue Prüfungen je Tischart decken si
 ## Tests
 
 `CHROME=… npm test` am 31.12.2026: Exit 0. 39 Prüfungen je Tischart. Mod im Leerlauf 0,68 ms je Sekunde, Browser 126 bis 171 ms je Sekunde mit Testseite. Nur Nachbildung.
+
+## Nachtrag: Entscheidungen des Nutzers vom 31.12.2026
+
+- **F4:** bestätigt. Die Leiste darf bei gleichen Namen pausieren.
+- **F11:** Zustände von NSC sieht nur die SL, bis sie das Token freigibt, auch wenn ein Spieler den NSC steuert. Umgesetzt in Mod 8.2 / Browser-Skript 9.2. Begleiter mit NSC-Bogen müssen damit einmal freigegeben oder als Spielerfigur festgelegt werden.
+- **V1:** bleibt vorerst so. Nebel und Sichtlinien zählen nicht als verdeckt.

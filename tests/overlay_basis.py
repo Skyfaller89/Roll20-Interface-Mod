@@ -53,7 +53,7 @@ with sync_playwright() as p:
     pg.evaluate(add,pg.evaluate(hexm,v3(9.7e15,False)));pg.wait_for_timeout(700);assert not pg.locator('.clock').is_visible()
     pg.evaluate('scrollTo(0,0)')
     def w(t,gm,L,**k): return dict(t=t,next=True,gm=gm,round=2,wounds=True,list=[{**dict(key=q,id='-'+q if gm else '',active=q=='b',side=z,value=v,label=q.upper(),src='https://files.d20.io/images/%s/a/med.png'%q,alt='',hurt=0,fx=[],count=1,nth=0),**o} for q,z,v,o in L],**k)
-    L=[('a','ally','21',dict(who=[dict(i='-a',n='Haku',h='18/30')],fx=[dict(n='Konzentration',l=0)])),('b','foe','15',dict(who=[dict(i='-b1',n='Tribal Warrior 1',h='11/11'),dict(i='-b2',n='Tribal Warrior 2',h='4/11')],count=2,nth=2)),('c','ally','9',dict(who=[dict(i='-c',n='Kalyan',h='')]))]
+    L=[('a','ally','21',dict(who=[dict(i='-a',n='Haku',h='18/30')],fx=[dict(n='Konzentration',l=0)])),('b','foe','15',dict(who=[dict(i='-b1',n='Tribal Warrior 1',h='11/11'),dict(i='-b2',n='Tribal Warrior 2',h='4/11',a=1)],count=2,nth=2)),('c','ally','9',dict(who=[dict(i='-c',n='Kalyan',h='')]))]
     pg.evaluate(add,pg.evaluate(hexm,w(9.80e15,True,L)));pg.wait_for_timeout(800)
     B=lambda n,**k:pg.get_by_role('button',name=n,**k)
     pg.locator('.rim').nth(1).click();pg.wait_for_timeout(100);pg.screenshot(path='tests/out/p1.png');assert pg.get_by_label('Figur').input_value()=='-b2'

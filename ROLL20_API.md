@@ -45,6 +45,7 @@ Intern vom Browser-Skript: `verbinden neu|still <Zufallszahl>`, `trennen`, `j �
 | Kalender | `kal`, `kal datum <Tag> <Monat> <Jahr>`, `kal region <kueste\|norden\|berge\|eis\|sueden>`, `kal tag <±n>`, `kal wetter`, `kal reise <Meilen> <Tempo> <Ziel>`, `kal reisetag`, `kal reiseende`, `kal aus` |
 | Einstellungen | `einstellungen [Gruppe]` (auch `hilfe`), `stelle <Name> <Wert>`, `standard ja` (auch `reset ja`), `extras`, `verwalten`, `an`, `aus`, `neu` |
 | Umschalter | `verletzt`, `besiegte`, `gruppen`, `ansage`, `gegnerinfo`, `spielerpins`, `gemeinsam`, `aktionen`, `kamera`, `quelle`, `tpbalken <1–3>`, `timer <Sekunden>` |
+| Zustände freigeben | `sicht <sl oder alle> [Token]`, ohne Token für die gewählten NSC |
 | Gegnerbögen | `bogen [neu] <Bogen …>` (höchstens 20), `bogenlink <Bogen>`, `npcwurf <Token> <Was> <Fassung> [offen]` (Fassung = `rev` des Bogens, sonst lädt die Mod neu statt zu würfeln): `a0`–`a5` Probe, `s0`–`s5` Rettungswurf, `f<Nr>` Fertigkeit, `x<Abschnitt>.<Nr>` Eintrag |
 | Sonstiges | `zeige <Token>` (Ping nur für die SL), `cfg` (Einstellungen an den Browser) |
 
@@ -77,7 +78,7 @@ Geflüstert, im Chat ausgeblendet. Alle außer `INIKEY1` enden mit `K<Schlüssel
 | `jrev`, `jpin` | Stand des Journals, darf Markierungen setzen |
 | `list[]` | Figuren, siehe unten |
 
-`list[]`: `key` (Spieler: laufende Nummer je Seite), `id` (nur SL), `active`, `side` (`ally`, `foe`, `other`), `value`, `label`, `src`, `alt` (Ersatzbild), `hidden`, `hurt` (0–3), `down`, `fx[]` (`n` Name, `l` Restrunden), `count`, `nth`, `reinf`, `ds` (Todesrettung), `re` (Reaktion), `who[]` (nur SL: `i` Token, `n` Name, `h` TP, `u` Aktionen, `c` Bogen bei NSC, `-` ohne Bogen, `a` ist am Zug).
+`list[]`: `key` (Spieler: laufende Nummer je Seite), `id` (nur SL), `active`, `side` (`ally`, `foe`, `other`), `value`, `label`, `src`, `alt` (Ersatzbild), `hidden`, `hurt` (0–3), `down`, `fx[]` (`n` Name, `l` Restrunden), `count`, `nth`, `reinf`, `ds` (Todesrettung), `re` (Reaktion), `who[]` (nur SL: `i` Token, `n` Name, `h` TP, `u` Aktionen, `c` Bogen bei NSC, `-` ohne Bogen, `a` ist am Zug, `v` Zustände für Spieler sichtbar 0/1, nur bei NSC).
 
 ### Journal-Pakete (`INIJRN1`)
 
@@ -97,6 +98,7 @@ Aktuelle Stufe: `ver: 13`. Vorgaben in `freshState()`, beschädigte Werte ersetz
 | `clients`, `keys` | angemeldete Browser und ihre Schlüssel (**geheim halten**) |
 | `effects`, `undo` | Zustände je Token, Verlauf fürs Zurückgehen |
 | `marks` | je Token `{ want, set[] }`: Statussymbole, die von der Mod stammen |
+| `fxSee` | je Token `true`/`false`: Zustände für Spieler sichtbar. Ohne Eintrag gilt `foeSecret` |
 | `roundPub` | Runde aus Sicht aller Spieler zusammen |
 | `pages` | je Spielerseite `{ k, r, at, h }`: sichtbare Figur am Zug, Runde, Beginn des Zugs, gerade abgelaufene Zustände |
 | `reinf`, `ds`, `acts`, `inits` | Verstärkung, Todesrettung, Aktionen, Initiativeboni |

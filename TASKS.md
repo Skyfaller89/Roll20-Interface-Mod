@@ -8,16 +8,16 @@ Status: `offen` · `in Arbeit (KI, Datum)` · `wartet auf Nutzer` · `erledigt`
 |---|---|---|
 | T1 | Ergebnisse des Praxistests sammeln (Liste unten) | wartet auf Nutzer |
 | T2 | Zeit-Funktion: Kalender oder Zug-Timer, was soll anders werden? | wartet auf Nutzer |
-| T13 | F11: Zustände von Gegnern verbergen, die ein Spieler steuert? V1: Nebel berücksichtigen? | wartet auf Nutzer |
-| T7 | Mod 8.1 / Browser-Skript 9.1 in einer Spielkopie testen und freigeben oder ablehnen (Liste unten) | wartet auf Nutzer |
+| T7 | Mod 8.2 / Browser-Skript 9.2 in einer Spielkopie testen und freigeben oder ablehnen (Liste unten) | wartet auf Nutzer |
 
-### Test der Fassung 8.1 / 9.1 zu T7
+### Test der Fassung 8.2 / 9.2 zu T7
 
 - [ ] Beide Teile aktualisiert, Leiste erscheint bei SL und Spieler
 - [ ] Vorhandenes Journal, Beute und Kalender sind vollständig
 - [ ] Notiz speichern: „Notiz gespeichert“ erscheint
 - [ ] Verdeckter Gegner am Zug: beim Spieler ändert sich nichts, auch nicht die Rundenzahl
 - [ ] Zustand geben: Symbol erscheint am Token, zählt mit und verschwindet am Ende
+- [ ] Zustand eines NSC: Spieler sehen nichts, nach 👁 sehen sie ihn in der Leiste und am Token
 - [ ] Eigene Statussymbole am Token bleiben dabei stehen
 - [ ] Gegnerbögen öffnen sich, wenn NSC Initiative haben, beim Spieler nicht
 - [ ] Werte mit dem echten Bogen vergleichen, je ein NSC mit Bogen 2014 und 2024
@@ -59,6 +59,7 @@ T5, T6 und T9 sind Vorschläge, der Nutzer hat sie nicht beauftragt.
 
 ## Zuletzt erledigt
 
+- **T13:** Zustände von NSC je Token freigeben (Mod 8.2, Browser-Skript 9.2, 31.12.2026)
 - **T12:** Gegenprüfung von ChatGPT umgesetzt (Mod 8.1, Browser-Skript 9.1, 31.12.2026), `REVIEW_CLAUDE_2.md`
 - **T8:** Verdeckte Züge verraten sich nicht über die Rundenzahl, sonst läuft alles normal weiter (Mod 7.2, 31.12.2026)
 - **T11:** Gegnerbögen für die SL (Mod 8.0, Browser-Skript 9.0, 31.12.2026)

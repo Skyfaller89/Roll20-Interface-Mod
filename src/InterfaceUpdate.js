@@ -1,4 +1,4 @@
-/* Interface Update 8.1 (frueher IniLeiste) - Mod-Teil. Laeuft nur zusammen mit dem Browser-Skript in Tampermonkey
+/* Interface Update 8.2 (frueher IniLeiste) - Mod-Teil. Laeuft nur zusammen mit dem Browser-Skript in Tampermonkey
  * Chat: !leiste  (oeffnet das Menue, nur fuer den SL)
  */
 /* global IniLeiste, on, state, Campaign, getObj, findObjs, createObj, sendChat, sendPing, playerIsGM, log, randomInteger, getSheetItem */
@@ -30,7 +30,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   const whisper = (html) => sendChat(NAME, `/w gm ${html}`, null, { noarchive: true });
 
   const freshState = () => ({ on: true, clients: {}, keys: {}, effect: true, marker: '', markers: { spieler: '', npc: '' }, roles: {}, factors: {}, spin: false, gallery: [], camera: false, round: 1, roundPub: 1, pages: {},
-      hurt: true, skip: true, group: true, soon: true, hpBar: 3, turnTime: 0, turnAt: 0, turnAtPub: 0, pubTurn: '', foeSecret: true, shareInit: true, call: false, inits: {}, journal: { n: 0, rev: 0, on: 0, pub: 0, list: [], books: {} }, playerPins: true, ds: {}, acts: {}, useActs: true, loot: { n: 0, r: 0, on: 0, coins: {}, items: [], log: [] }, cal: { on: false }, effects: {}, tokenFx: true, marks: {}, undo: [], reinf: {}, markerSize: 1.5, layer: isJump() ? 'foreground' : 'objects', source: 'token', portraits: {}, objs: [] });
+      hurt: true, skip: true, group: true, soon: true, hpBar: 3, turnTime: 0, turnAt: 0, turnAtPub: 0, pubTurn: '', foeSecret: true, fxSee: {}, shareInit: true, call: false, inits: {}, journal: { n: 0, rev: 0, on: 0, pub: 0, list: [], books: {} }, playerPins: true, ds: {}, acts: {}, useActs: true, loot: { n: 0, r: 0, on: 0, coins: {}, items: [], log: [] }, cal: { on: false }, effects: {}, tokenFx: true, marks: {}, undo: [], reinf: {}, markerSize: 1.5, layer: isJump() ? 'foreground' : 'objects', source: 'token', portraits: {}, objs: [] });
   const initState = () => {
     const defaults = freshState();
     const old = state[KEY] || {};
@@ -60,7 +60,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     state[KEY] = Object.assign(now, { ver: 13 });
   };
   // Beim Start vergessen, was zu geloeschten Tokens gehoert
-  const tidy = () => ['effects', 'marks', 'ds', 'acts', 'reinf'].forEach((k) => Object.keys(S()[k]).forEach((id) => {
+  const tidy = () => ['effects', 'marks', 'ds', 'acts', 'reinf', 'fxSee'].forEach((k) => Object.keys(S()[k]).forEach((id) => {
     if (!id.startsWith('c:') && !getObj('graphic', id)) delete S()[k][id];
   }));
 
@@ -208,6 +208,11 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     return Boolean(tok) && !isHidden(tok, page);
   };
 
+  // Zustaende von NSC sieht nur die SL, bis sie das Token freigibt. Das gilt auch, wenn ein Spieler den NSC steuert.
+  // fxSee haelt nur fest, was die SL am Token gewaehlt hat, sonst gilt die allgemeine Einstellung.
+  const isFoe = (tok) => !controllers(tok).length || markerRole(tok) === 'npc';
+  const fxOpen = (tok) => !isFoe(tok) || (S().fxSee[tok.id] === undefined ? !S().foeSecret : S().fxSee[tok.id] === true);
+
   // Wen sehen die Spieler am Zug? Ist ein Verdeckter oder eine andere Gruppe dran, bleibt die letzte sichtbare Figur markiert.
   // Mit page gilt die Sicht auf dieser Seite, ohne die aller Spieler zusammen.
   const publicEntry = (o, page = '') => {
@@ -256,10 +261,10 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
         kind: tok ? JSON.stringify([tok.get('represents'), tok.get('name'), tok.get('imgsrc'), e.pr, hidden, S().reinf[tok.id] || 0]) : '',
         down: (S().hurt || S().skip) && isDown(tok),
         hurt: tok && S().hurt && !secret ? hurtLevel(tok) : 0,
-        fx: secret ? [] : (full ? effectsOf(keyOf(e)) : shownEffects(keyOf(e), page)).map((f) => ({ n: f.n, l: f.l })),
+        fx: !full && tok && !fxOpen(tok) ? [] : (full ? effectsOf(keyOf(e)) : shownEffects(keyOf(e), page)).map((f) => ({ n: f.n, l: f.l })),
         ds: tok && S().ds[tok.id] ? { s: S().ds[tok.id].s, f: S().ds[tok.id].f, x: S().ds[tok.id].x || undefined } : undefined,
         re: Boolean(tok) && !secret && usedOf(tok.id).includes('r'),
-        who: full && tok ? [{ i: tok.id, n: tok.get('name') || 'Token', h: hpText(tok), u: usedOf(tok.id), a: e === top ? 1 : undefined, c: markerRole(tok) === 'npc' ? tok.get('represents') || '-' : undefined }] : undefined,
+        who: full && tok ? [{ i: tok.id, n: tok.get('name') || 'Token', h: hpText(tok), u: usedOf(tok.id), a: e === top ? 1 : undefined, v: isFoe(tok) ? Number(fxOpen(tok)) : undefined, c: markerRole(tok) === 'npc' ? tok.get('represents') || '-' : undefined }] : undefined,
         count: 1,
         nth: 0,
         reinf: tok && hidden ? S().reinf[tok.id] || 0 : 0,
@@ -715,9 +720,9 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     return library.list;
   };
   const baseOf = (mark) => mark.replace(/@\d+$/, '');
-  // Gegner bekommen nur Symbole, wenn die Spieler deren Zustaende auch in der Leiste sehen duerfen
+  // NSC bekommen nur Symbole, wenn die Spieler deren Zustaende auch in der Leiste sehen duerfen
   const marksFor = (tok) => {
-    if (!S().on || !S().tokenFx || (S().foeSecret && !controllers(tok).length)) return [];
+    if (!S().on || !S().tokenFx || !fxOpen(tok)) return [];
     const icons = tokenIcons();
     const out = [];
     const used = (t) => out.some((m) => baseOf(m) === t);
@@ -1619,6 +1624,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     `[Verletzungen zeigen: ${yes(S().hurt)}](!leiste verletzt)<br>`,
     `[Besiegte überspringen: ${yes(S().skip)}](!leiste besiegte)<br>`,
     `[Zustände und Verletzungen der Gegner sehen: ${S().foeSecret ? 'nur SL' : 'alle'}](!leiste gegnerinfo)<br>`,
+    'Zustände der gewählten NSC sehen: [nur SL](!leiste sicht sl) [SL und Spieler](!leiste sicht alle)<br>',
     `[Gleiche Gegner würfeln gemeinsam: ${yes(S().shareInit)}](!leiste gemeinsam)<br>`,
     `[Spieler dürfen Markierungen setzen: ${yes(S().playerPins)}](!leiste spielerpins)<br>`,
     `[Aktionen abhaken: ${yes(S().useActs)}](!leiste aktionen)<br>`,
@@ -2215,7 +2221,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     ['Kampf', 'camera', 'Kamera schwenkt mit', 'Bei jedem Zugwechsel springt die Ansicht aller zur Figur am Zug. Verdeckte Gegner verrät das nicht.'],
     ['Kampf', 'hpBar', 'Balken mit den TP', 'Welcher Token-Balken die Trefferpunkte enthält. Stimmen Verletzungen oder Schaden nicht, ist hier meist der falsche Balken gewählt.', [[1, 'Balken 1'], [2, 'Balken 2'], [3, 'Balken 3']]],
     ['Spieler', 'hurt', 'Verletzungen zeigen', 'Porträts färben sich rot, je weniger TP eine Figur hat.'],
-    ['Spieler', 'foeSecret', 'Zustände und Verletzungen der Gegner verbergen', 'An: Nur du siehst sie. Aus: Auch die Spieler sehen, wie angeschlagen ein Gegner ist.'],
+    ['Spieler', 'foeSecret', 'Zustände und Verletzungen der Gegner verbergen', 'An: Nur du siehst sie. Aus: Auch die Spieler sehen, wie angeschlagen ein Gegner ist. Zustände einzelner Tokens gibst du mit 👁 im Gegnerbogen oder an der Figur in der Leiste frei.'],
     ['Spieler', 'tokenFx', 'Zustände am Token zeigen', 'Zustände erscheinen auch als Symbol am Token, bis 9 Runden mit Restdauer. Bei Gegnern nur, wenn ihre Zustände nicht verborgen sind.'],
     ['Spieler', 'playerPins', 'Spieler dürfen Markierungen setzen', 'Spieler können zu Einträgen im Journal eine Markierung auf die Karte setzen.'],
     ['Marker', 'effect', 'Marker um das Token am Zug', 'Der Lichtkranz um die Figur, die gerade dran ist: blau-weiß für Spieler, rot für NPC. Bilder wählst du im Chat unter !leiste, Marker.'],
@@ -2431,6 +2437,12 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
         S().round = 1;
         S().undo = [];
         break;
+      case 'sicht': {
+        const toks = (b ? [getObj('graphic', b)] : (msg.selected || []).map((x) => getObj('graphic', x._id))).filter((t) => t && isFoe(t));
+        if (!['sl', 'alle'].includes(a) || !toks.length) { whisper('Bitte zuerst Tokens von NSC auswählen. Beispiel: <b>!leiste sicht alle</b> oder <b>!leiste sicht sl</b>'); return; }
+        toks.forEach((t) => { S().fxSee[t.id] = a === 'alle'; });
+        break;
+      }
       case 'gegnerinfo': S().foeSecret = !S().foeSecret; break;
       case 'spielerpins': S().playerPins = !S().playerPins; break;
       case 'gemeinsam': S().shareInit = !S().shareInit; break;
@@ -2585,8 +2597,8 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     });
     setInterval(safeDraw, CFG.pollMs);   // faengt auch Aenderungen durch andere Mods ab
     safeDraw();
-    log(`${NAME} 8.1 bereit. Menue im Chat: !leiste`);
-    whisper('<b>Interface Update 8.1 läuft.</b> Menü: <b>!leiste</b>');
+    log(`${NAME} 8.2 bereit. Menue im Chat: !leiste`);
+    whisper('<b>Interface Update 8.2 läuft.</b> Menü: <b>!leiste</b>');
   });
 
   return { redraw: safeDraw, next };

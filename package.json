@@ -1,6 +1,6 @@
 {
   "name": "interface-update",
-  "version": "9.1.0",
+  "version": "9.2.0",
   "private": true,
   "description": "Roll20-Erweiterung: Mod und Browser-Skript",
   "scripts": {
