@@ -1,6 +1,6 @@
 # Interface Update – Projektvision und Zielsetzung
 
-Stand: 31.12.2026 · freigegeben: Mod 7.0, Browser-Skript 8.0 · in Prüfung: Mod 8.5, Browser-Skript 9.5
+Stand: 31.12.2026 · freigegeben: Mod 7.0, Browser-Skript 8.0 · in Prüfung: Mod 8.5, Browser-Skript 9.6
 
 ## Worum es geht
 
@@ -51,6 +51,7 @@ Entscheidung des Projektleiters vom 31.12.2026: **Erst stabilisieren, dann in de
 - [ ] Praxistest im echten Roll20 erfolgreich
 - [ ] Bogen 2014 und 2024 ausreichend bestätigt
 - [ ] unabhängige Gegenprüfung durch ChatGPT
+- [ ] Umzug der echten Spieldaten in einer Kopie geprüft, mit Rückweg (`DATENUMZUG.md`)
 - [ ] Dokumentation vollständig
 - [ ] ausdrückliche Freigabe durch den Projektleiter
 

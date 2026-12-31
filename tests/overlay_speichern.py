@@ -1,4 +1,4 @@
-# Speichern ohne Bestaetigung und Anmelden nach langer Pause (J4, J5, K1, K6). Die Uhr des Browsers wird vorgestellt.
+# Speichern ohne Bestaetigung und Anmelden nach langer Pause (J4, J5, K1, K6, L1 bis L3). Die Uhr des Browsers wird vorgestellt.
 import os, json, re, urllib.parse
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 os.makedirs('tests/out', exist_ok=True)
@@ -11,7 +11,7 @@ ADD = 't=>{const d=document.createElement("div");d.className="message whisper";d
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get('CHROME') or None, args=['--no-sandbox']); er = []; fehler = []
     def seite(bruecke):
-        pg = b.new_context(viewport={'width': 1300, 'height': 800}).new_page(); pg.on('pageerror', lambda e: er.append(str(e))); pg.clock.install()
+        pg = b.new_context(viewport={'width': 1300, 'height': 800}).new_page(); pg.set_default_timeout(5000); pg.on('pageerror', lambda e: er.append(str(e))); pg.clock.install()
         if bruecke: verbinden(pg)
         pg.route('**/*', lambda r: r.fulfill(body=H, content_type='text/html')); pg.goto('https://app.roll20.net/editor/'); pg.add_script_tag(path=SKRIPT); pg.clock.run_for(3500)
         return pg
@@ -84,8 +84,58 @@ with sync_playwright() as p:
     def spaet():
         leer(); tippe('eins'); a = teile(); pg.clock.run_for(10500); assert jt.input_value() == 'eins'; J(dict(ok=a[0][0])); assert not offen(), 'spaete Bestaetigung schliesst den Entwurf'
         tippe('eins'); a = teile(); pg.clock.run_for(10500); jt.fill('eins und mehr'); J(dict(ok=a[0][0])); assert offen() and jt.input_value() == 'eins und mehr', 'Weitergeschriebenes bleibt'
-        jt.fill('zwei'); jt.press('Enter'); teile(); tippe('drei'); teile(); jt2 = 'halb'; notiz(); jt.fill(jt2); pg.clock.run_for(10500); v = jt.input_value(); assert all(x in v for x in ('zwei', 'drei', 'halb')), v
+        jt.fill('zwei'); jt.press('Enter'); teile(); tippe('drei'); teile(); jt2 = 'halb'; notiz(); jt.fill(jt2); pg.clock.run_for(10500); v = []
+        while offen() and len(v) < 5: v.append(jt.input_value()); jt.press('Enter'); [J(dict(ok=x[0])) for x in teile()]
+        assert all(x in ' '.join(v) for x in ('zwei', 'drei', 'halb')), v
     pruefe('K6 spaete Bestaetigung', spaet)
+    # L1 bis L3: Nicht bestaetigte Schnellnotizen bleiben getrennt, mit eigener Kennung und eigener Sichtbarkeit
+    alle = pg.locator('.jot').get_by_label('Für die Spieler sichtbar')
+    def neu(t, offen_fuer_alle=False):
+        if not offen(): notiz()
+        jt.fill(t); alle.set_checked(offen_fuer_alle)
+    def ab(): jt.press('Enter'); q = teile(); assert len(q) == 1, q; return q[0]
+    def geheim():
+        leer(); jt.evaluate('e=>{e.value="";e.dispatchEvent(new Event("input",{bubbles:true}))}')
+        # Geheim verschickt, waehrenddessen eine oeffentliche begonnen
+        neu('SL GEHEIM'); a = ab(); assert a[1]['k'] == 'sl'; neu('oeffentlich', True); pg.clock.run_for(10500)
+        assert offen() and jt.input_value() == 'oeffentlich' and alle.is_checked(), jt.input_value()
+        c = ab(); assert c[1]['k'] == 'gr' and c[1]['x'] == 'oeffentlich', c
+        assert offen() and jt.input_value() == 'SL GEHEIM' and not alle.is_checked(), 'danach kommt die geheime wieder, geheim'
+        q = ab(); assert q == a and alter, 'gleiche Kennung, gleiche Sichtbarkeit'; J(dict(ok=c[0])); J(dict(ok=q[0])); assert not offen()
+        # Andersherum, und mit Schliessen dazwischen: Die Sichtbarkeit bleibt die der Notiz
+        neu('fuer alle', True); a = ab(); neu('nur SL'); pg.clock.run_for(10500); assert jt.input_value() == 'nur SL' and not alle.is_checked()
+        c = ab(); assert c[1]['k'] == 'sl' and c[1]['x'] == 'nur SL'; assert jt.input_value() == 'fuer alle' and alle.is_checked(); jt.press('Escape'); notiz(); assert alle.is_checked()
+        q = ab(); assert q == a; J(dict(ok=c[0])); J(dict(ok=q[0])); assert not offen()
+        # Leeres Feld mit gesetztem Haken: Die geheime Notiz bringt ihre eigene Einstellung mit
+        neu('SL GEHEIM'); a = ab(); neu('', True); pg.clock.run_for(10500); assert jt.input_value() == 'SL GEHEIM' and not alle.is_checked(); q = ab(); assert q == a; J(dict(ok=q[0]))
+        # Weggeklickter oeffentlicher Entwurf: beim Wiederauftauchen nicht oeffentlich
+        neu('SL GEHEIM'); a = ab(); neu('halb', True); jt.press('Escape'); pg.clock.run_for(10500); assert offen() and jt.input_value() == 'halb' and not alle.is_checked(); J(dict(ok=a[0])); assert offen() and jt.input_value() == 'halb'
+        # Wer eine zurueckgeholte Notiz auf geheim stellt, bekommt den Haken beim Oeffnen nicht zurueck
+        jt.fill('offen'); alle.set_checked(True); a = ab(); pg.clock.run_for(10500); alle.set_checked(False); jt.press('Escape'); notiz(); assert not alle.is_checked(); c = ab(); assert c[1]['k'] == 'sl' and c[0] != a[0]; J(dict(ok=c[0])); J(dict(ok=a[0])); assert not offen()
+        # Ueberschreibt die SL eine zurueckgekommene oeffentliche Notiz, ist der neue Text nicht von selbst oeffentlich
+        neu('fuer alle', True); a = ab(); pg.clock.run_for(10500); assert alle.is_checked(); jt.focus(); pg.keyboard.press('Control+a'); pg.keyboard.type('Verrat'); assert not alle.is_checked(); c = ab(); assert c[1]['k'] == 'sl' and c[1]['x'] == 'Verrat'; J(dict(ok=c[0])); J(dict(ok=a[0])); assert not offen()
+    pruefe('L1 geheime Notiz bleibt geheim', geheim)
+    def fremd():
+        leer(); neu('gleich'); a = ab(); pg.clock.run_for(10500); jt.press('Escape'); notiz(); jt.fill('gleich'); alle.set_checked(True); J(dict(ok=a[0]))
+        assert offen() and jt.input_value() == 'gleich' and alle.is_checked(), 'die Bestaetigung gehoert zu einer anderen Notiz'
+        c = ab(); assert c[0] != a[0] and c[1]['k'] == 'gr'; J(dict(ok=c[0]))
+        # Neu begonnen: Feld geleert und denselben Text noch einmal geschrieben
+        neu('gleich'); a = ab(); pg.clock.run_for(10500); jt.fill(''); jt.fill('gleich'); J(dict(ok=a[0])); assert offen() and jt.input_value() == 'gleich'; c = ab(); assert c[0] != a[0]; J(dict(ok=c[0]))
+        # Fremder Entwurf, der mit demselben Text beginnt
+        neu('gleich'); a = ab(); neu('gleich\n\nund mehr'); pg.clock.run_for(10500); J(dict(ok=a[0])); assert jt.input_value() == 'gleich\n\nund mehr'; c = ab(); J(dict(ok=c[0])); assert not offen(), 'bestaetigte Notiz kommt nicht wieder'
+    pruefe('L2 spaete Bestaetigung laesst fremde Entwuerfe stehen', fremd)
+    def getrennt():
+        leer(); neu('eins'); a = ab(); neu('zwei'); c = ab(); neu('drei'); e = ab(); pg.clock.run_for(10500)
+        assert jt.input_value() == 'eins' and pg.get_by_text('Noch 2 Notizen ohne Bestätigung').is_visible(); pg.screenshot(path='tests/out/notizen.png')
+        J(dict(ok=c[0])); assert pg.get_by_text('Noch eine Notiz ohne Bestätigung').is_visible() and jt.input_value() == 'eins'
+        q = ab(); assert q == a and alter; assert jt.input_value() == 'drei'; pg.clock.run_for(10500); assert jt.input_value() == 'drei', 'noch einmal verloren, bleibt getrennt'
+        q2 = ab(); assert q2 == e; assert jt.input_value() == 'eins'; J(dict(ok=q2[0])); J(dict(ok=a[0])); assert not offen()
+        pg.clock.run_for(12000); assert not offen() and teile() == []
+        # Mit Markierung: Die Stelle bleibt, sonst waere es ein neuer Vorgang
+        pin = pg.locator('.jot').get_by_label('Markierung setzen'); neu('Hoehle'); pin.set_checked(True); jt.press('Enter')
+        if pg.evaluate("document.documentElement.classList.contains('inileiste-place')"): pg.mouse.click(300, 300)
+        a = teile()[0]; assert a[1].get('pin'), a; pg.clock.run_for(10500); assert pin.is_checked(); q = ab(); assert q == a; J(dict(ok=q[0])); assert not offen()
+    pruefe('L3 mehrere Notizen bleiben einzeln', getrennt)
     # Editor im Journal
     def editor():
         leer(); B('Kampagnen-Journal').click(); J(dict(all=1, set=[], loot=dict(coins={}, names=[], log=[], items=[]))); W = pg.locator('.win:not(.cfg)'); W.get_by_role('button', name='Spieler', exact=True).click(); W.get_by_role('button', name='Neuer Eintrag').click(); T2 = W.get_by_label('Text', exact=True)

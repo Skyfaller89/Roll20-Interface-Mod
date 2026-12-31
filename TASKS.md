@@ -8,7 +8,8 @@ Status: `offen` · `in Arbeit (KI, Datum)` · `wartet auf Nutzer` · `erledigt`
 |---|---|---|
 | T1 | Ergebnisse des Praxistests sammeln (Liste unten) | wartet auf Nutzer |
 | T2 | Zeit-Funktion: Kalender oder Zug-Timer, was soll anders werden? | wartet auf Nutzer |
-| T7 | Praxistest: Mod 8.5 / Browser-Skript 9.5 in einer Spielkopie nach `TESTANLEITUNG.md`, Ergebnisse unten eintragen | wartet auf Nutzer |
+| T7 | Praxistest: Mod 8.5 / Browser-Skript 9.6 in einer Spielkopie nach `TESTANLEITUNG.md`, Ergebnisse unten eintragen | wartet auf Nutzer |
+| T18 | Datenumzug: Hilfsskript zum Sichern und Einspielen erlauben? Plan in `DATENUMZUG.md` | wartet auf Nutzer |
 
 ### Ergebnisse des Praxistests zu T7 (nur echtes Roll20)
 
@@ -32,12 +33,6 @@ Noch keine. Nummern wie in `TESTANLEITUNG.md`.
 - [ ] F8, Augen-Knopf und Zurücksetzen
 - [ ] Neue Oberfläche: Jeder Knopf löst die richtige Roll20-Funktion aus
 
-## Bei ChatGPT
-
-| Nr. | Aufgabe | Status |
-|---|---|---|
-| T17 | Unabhängige Gegenprüfung von Mod 8.5 / Browser-Skript 9.5 | offen |
-
 ## Technik
 
 Phase 4, erst nach dem Praxistest und nur nach Messwerten.
@@ -46,13 +41,14 @@ Phase 4, erst nach dem Praxistest und nur nach Messwerten.
 |---|---|---|
 | T5 | Leerlauf des Browser-Skripts senken (im Test rund 140 bis 240 ms je Sekunde, Messung enthält die Testseite) | offen |
 | T6 | Tests automatisch bei jedem Push laufen lassen, auf GitHub | offen |
-
+| T19 | L4: Speicherkennung, die als Zahl beschädigt ist, beim Start aussortieren (`REVIEW_CLAUDE_6.md`) | zurückgestellt |
 | T9 | Erlaubte Bildadressen enger fassen (B6), vorher echte Adressen sammeln | offen |
 
 T5 und T6 sind für Phase 4 vorgesehen. T9 ist ein Vorschlag, nicht beauftragt.
 
 ## Zuletzt erledigt
 
+- **T17:** Gegenprüfung 6 von ChatGPT, L1 bis L3 behoben (Browser-Skript 9.6, 31.12.2026), `REVIEW_CLAUDE_6.md`
 - **T16:** K1 bis K7 behoben (Mod 8.5, Browser-Skript 9.5, 31.12.2026), `REVIEW_CLAUDE_5.md`. Feature-Freeze und Fahrplan verankert
 - **T15:** Vierte Gegenprüfung umgesetzt (Mod 8.4, Browser-Skript 9.4, 31.12.2026), `REVIEW_CLAUDE_4.md`
 - **T14:** Dritte Gegenprüfung umgesetzt (Mod 8.3, Browser-Skript 9.3, 31.12.2026), `REVIEW_CLAUDE_3.md`

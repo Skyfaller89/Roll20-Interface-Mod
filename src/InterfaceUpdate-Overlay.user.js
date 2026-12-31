@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Interface Update für Roll20
 // @namespace    inileiste
-// @version      9.5
+// @version      9.6
 // @description  Feste Leiste mit Initiative, Heiltränken, Ansichten, neues Interface, Aktionen, Journal, Beute, Kalender, Pointer und Ping. Läuft nur zusammen mit der Mod Interface Update ab 8.5 im Spiel.
 // @match        https://app.roll20.net/editor
 // @match        https://app.roll20.net/editor/*
@@ -14,7 +14,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '9.5';
+  const VERSION = '9.6';
   if (typeof document === 'undefined') { // versehentlich als Roll20-Mod eingefügt
     log('FALSCHE DATEI: Das ist das Browser-Skript für Tampermonkey. Hier gehört InterfaceUpdate.js hinein.');
     return;
@@ -223,7 +223,7 @@
     .win .entry select{float:right;height:26px;margin-left:8px}
     .win .entry b{overflow-wrap:anywhere}
     .win .text b{display:inline;font-size:inherit}.text{overflow-wrap:anywhere}.text p,.text ul,.text h4{margin:4px 0}.text ul{padding-left:20px}.text h4{font-size:15px}.text a{color:#8fc7ff}
-    .win .meta{margin-top:4px;color:#a9b8bd;font-size:12px}
+    .win .meta,.jot .meta{margin-top:4px;color:#a9b8bd;font-size:12px}
     .win .acts{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
     .win .acts button{height:24px;padding:0 8px;font-size:12px;background:none}
     .win .acts button:hover{background:#33454f}
@@ -1368,44 +1368,85 @@
   };
   const jotAll = box('Für die Spieler sichtbar');
   const jotPin = box('Markierung setzen');
-  let jotDraft = {};
+  const jotLeft = div('meta');
+  // Eine nicht bestätigte Notiz kommt als Ganzes zurück: Text, Sichtbarkeit, Markierung und Kennung gehören zusammen.
+  // Sie wird nie mit anderem vermischt, sonst könnte Geheimes in einer öffentlichen Notiz landen.
+  let jotBack = null; // die zurückgekommene Notiz, die gerade im Feld steht
+  const jotWaiting = []; // weitere, sie folgen einzeln, sobald das Feld frei ist
+  const jotSame = (n) => jotBack === n && jotText.value.trim() === n.x && jotAll.el.checked === n.all && jotPin.el.checked === n.pin;
+  const jotShow = () => { // bei leerem Feld die nächste zeigen
+    if (!jotText.value.trim()) {
+      jotBack = jotWaiting.shift() || null;
+      jotText.value = jotBack ? jotBack.x : '';
+      if (jotBack) {
+        jotAll.el.checked = jotBack.all;
+        jotPin.el.checked = jotBack.pin;
+        openJot();
+      }
+    }
+    const n = jotWaiting.length;
+    jotLeft.hidden = !n;
+    jotLeft.textContent = n === 1 ? 'Noch eine Notiz ohne Bestätigung, sie folgt nach dieser.' : `Noch ${n} Notizen ohne Bestätigung, sie folgen nach dieser.`;
+  };
+  const openJot = () => {
+    if (!jot.hidden) return;
+    jotAll.wrap.hidden = !model.gm;
+    jotPin.wrap.hidden = !model.jpin;
+    if (!jotBack) jotAll.el.checked = jotPin.el.checked = false;
+    jot.hidden = false;
+  };
   const saveJot = () => {
     const x = jotText.value.trim();
     if (!x) { jotText.focus(); return; }
-    const o = { k: model.gm && !jotAll.el.checked ? 'sl' : 'gr', x };
-    const draft = jotDraft;
-    jotDraft = {}; // was danach getippt wird, ist eine neue Notiz, auch bei gleichem Text
+    // Unverändert noch einmal: derselbe Vorgang mit derselben Stelle auf der Karte. Alles andere ist eine neue Notiz.
+    const again = jotBack && jotSame(jotBack);
+    const n = again ? jotBack : { x, all: jotAll.el.checked, pin: jotPin.el.checked, draft: {}, o: { k: model.gm && !jotAll.el.checked ? 'sl' : 'gr', x } };
+    const ask = !again && n.pin && model.jpin;
+    jotBack = null;
     jot.hidden = true;
     jotText.value = '';
     jotText.blur();
     const back = (ok, late) => {
       if (ok) {
-        // Zu spät bestätigt: Der Text steht wieder im Feld. Nur ihn herausnehmen, was dazugekommen ist, bleibt.
-        if (late && jotText.value === x) { jotText.value = ''; jot.hidden = true; } else if (late && jotText.value.startsWith(`${x}\n\n`)) jotText.value = jotText.value.slice(x.length + 2);
+        const i = jotWaiting.indexOf(n);
+        if (i >= 0) jotWaiting.splice(i, 1);
+        if (late && jotSame(n)) { jotText.value = ''; jot.hidden = true; } // nur genau diese, nichts anderes im Feld
         tell('Notiz gespeichert ✓', 2500);
-        return;
+      } else {
+        jotWaiting.push(n);
+        openJot();
       }
-      if (jotText.value.trim()) jotText.value = `${x}\n\n${jotText.value}`;
-      else { jotText.value = x; jotDraft = draft; }
-      jot.hidden = false;
+      jotShow();
     };
-    const go = (at) => sendEntry(at ? { ...o, pin: at } : o, back, draft);
-    if (jotPin.el.checked && model.jpin) askPlace(go);
+    const go = (at) => {
+      if (at) n.o.pin = at;
+      sendEntry(n.o, back, n.draft);
+    };
+    if (ask) askPlace(go);
     else go(null);
+    jotShow();
   };
   const quickNote = () => {
-    if (!jot.hidden) { jotText.focus(); return; }
-    jotAll.wrap.hidden = !model.gm;
-    jotPin.wrap.hidden = !model.jpin;
-    jotAll.el.checked = jotPin.el.checked = false;
-    jot.hidden = false;
+    openJot();
+    jotShow();
     jotText.focus();
   };
+  // Geleert oder ganz überschrieben: Was folgt, ist eine neue Notiz und erbt die Sichtbarkeit der alten nicht
+  let jotAllMarked = false;
+  jotText.addEventListener('beforeinput', () => { jotAllMarked = jotText.selectionStart === 0 && jotText.selectionEnd === jotText.value.length; });
+  jotText.addEventListener('input', () => {
+    if (jotBack && (jotAllMarked || !jotText.value.trim())) {
+      jotBack = null;
+      jotAll.el.checked = jotPin.el.checked = false;
+    }
+    jotAllMarked = false;
+  });
   jot.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { jot.hidden = true; jotText.blur(); }
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target === jotText) { e.preventDefault(); saveJot(); }
   });
-  jot.append(heading('Schnellnotiz'), jotText, div('foot', jotAll.wrap, jotPin.wrap, small('Speichern', '', saveJot, 'main')));
+  jotLeft.hidden = true;
+  jot.append(heading('Schnellnotiz'), jotText, jotLeft, div('foot', jotAll.wrap, jotPin.wrap, small('Speichern', '', saveJot, 'main')));
 
   // Journal-Fenster
   const win = div('win');

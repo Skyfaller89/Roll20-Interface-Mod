@@ -8,6 +8,15 @@ Mod und Browser-Skript zählen getrennt. Bis 4.x hieß das Projekt „IniLeiste�
 
 Keine neuen Funktionen bis zur stabilen Basisversion. Phasen: Korrektur K1 bis K7 (umgesetzt) → Gegenprüfung (läuft) → Praxistest → Optimierung → Basisversion → Ausbau. Einzelheiten: `ROADMAP.md`.
 
+### Browser-Skript 9.6 (gleicher Zweig, Mod bleibt 8.5)
+
+Aus der sechsten Gegenprüfung von ChatGPT. Nur das Browser-Skript aktualisieren.
+
+- **Geheime Schnellnotizen bleiben geheim:** Eine nicht bestätigte SL-Notiz konnte in eine öffentliche geraten. Jetzt kommt jede Notiz einzeln zurück, mit ihrer eigenen Sichtbarkeit.
+- **Späte Bestätigung** schließt nur die Notiz, zu der sie gehört.
+- **Mehrere verlorene Notizen** folgen nacheinander und werden beim zweiten Versuch nicht doppelt angelegt, auch mit Markierung.
+- **Tests:** 3 neue Oberflächenprüfungen. Testanleitung ergänzt, Plan für den Datenumzug (`DATENUMZUG.md`).
+
 ### Mod 8.5 · Browser-Skript 9.5 (gleicher Zweig)
 
 Aus der fünften Gegenprüfung von ChatGPT. Beide Teile zusammen aktualisieren.
