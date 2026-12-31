@@ -8,7 +8,6 @@ Status: `offen` · `in Arbeit (KI, Datum)` · `wartet auf Nutzer` · `erledigt`
 |---|---|---|
 | T1 | Ergebnisse des Praxistests sammeln (Liste unten) | wartet auf Nutzer |
 | T2 | Zeit-Funktion: Kalender oder Zug-Timer, was soll anders werden? | wartet auf Nutzer |
-| T3 | ChatGPT Zugriff auf das Repository `Skyfaller89/Roll20-Interface-Mod` geben (Claude hat ihn) | wartet auf Nutzer |
 
 ### Praxistest zu T1
 
@@ -37,6 +36,7 @@ T4 bis T6 sind Vorschläge von Claude, der Nutzer hat sie nicht beauftragt.
 
 ## Zuletzt erledigt
 
+- **T3:** ChatGPT hat Zugriff auf das Repository `Skyfaller89/Roll20-Interface-Mod` (31.12.2026)
 - Leiste auf der Karte entfernt, nur noch Kombination aus Mod und Tampermonkey (Mod 7.0)
 - Doppelte Leiste bei der SL behoben (Mod 7.0)
 - Porträts werden bei Ladefehlern erneut versucht, Start meldet sich sofort (Browser-Skript 8.0)

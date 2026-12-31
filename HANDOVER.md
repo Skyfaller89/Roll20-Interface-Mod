@@ -18,6 +18,18 @@ Diese Datei beschreibt immer nur den **aktuellen** Stand. Wer fertig ist, übers
 - Leiste auf der Karte entfernt, das Projekt läuft nur noch als Kombination.
 - Porträts und Startmeldung verbessert.
 - Tests in dieses Repository übernommen und Dokumente angelegt.
+- ChatGPT angebunden (T3) und Dokumente dazu aktualisiert. Der Quellcode ist unverändert.
+
+## Zugriff der KI-Systeme
+
+Gemeinsames Repository: `Skyfaller89/Roll20-Interface-Mod`
+
+| KI | Lesen | Schreiben | Stand |
+|---|---|---|---|
+| Claude | ja | ja | hat bereits Commits hochgeladen |
+| ChatGPT | ja | ja, laut eigener Prüfung der Berechtigungen | noch kein Commit |
+
+ChatGPT hat `HANDOVER.md`, `AGENTS.md` und `TASKS.md` gelesen und die Regeln akzeptiert. Den Quellcode hat ChatGPT noch nicht im Einzelnen analysiert und die Tests noch nicht selbst ausgeführt.
 
 ## Geprüft
 
@@ -29,13 +41,14 @@ Diese Datei beschreibt immer nur den **aktuellen** Stand. Wer fertig ist, übers
 
 ## Nächster Schritt
 
-1. Rückmeldungen aus dem Praxistest abwarten (`TASKS.md`, T1) und Fehler beheben.
+Beide KIs warten auf einen neuen Entwicklungsauftrag des Nutzers. Offen sind:
+
+1. Rückmeldungen aus dem Praxistest (`TASKS.md`, T1), danach Fehler beheben.
 2. Zeit-Funktion mit dem Nutzer klären (T2).
 
 ## Offene Fragen
 
 - Was meint der Nutzer mit „Zeit-Funktion“?
-- Gemeinsames Repository: `Skyfaller89/Roll20-Interface-Mod`. Claude hat Schreibzugriff, bei ChatGPT ist es offen. Ohne Zugriff gibt der Nutzer den ganzen Ordner als ZIP weiter.
 
 ## Stolpersteine
 

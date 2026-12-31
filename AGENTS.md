@@ -11,6 +11,8 @@ Gilt für ChatGPT, Claude und jede weitere KI. Claude-spezifische Ergänzungen s
 
 ## Zusammenarbeit
 
+- **Der Nutzer ist Projektleiter.** Er entscheidet über Entwicklungsaufträge und Freigaben. Keine eigenmächtigen grundlegenden Änderungen an der Architektur.
+- **Dieses Repository ist die verbindliche Quelle.** Absprachen zwischen den KIs laufen über die Übergabedokumente. Gegenseitige Code-Reviews, Analysen und Vorschläge sind erwünscht.
 - **Immer nur eine KI ändert den Code.** Die andere kann währenddessen prüfen, planen oder Texte schreiben. ChatGPT und Claude sehen die Chats des jeweils anderen nicht. Was nicht im Repository steht, weiß die andere Seite nicht.
 - Eine Aufgabe, eine kleine Änderung, ein Commit. Keine Umbauten nebenbei.
 - Fremde Änderungen nicht stillschweigend zurückdrehen. Bedenken kommen in `HANDOVER.md` unter „Offene Fragen“.
