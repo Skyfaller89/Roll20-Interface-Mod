@@ -15,6 +15,7 @@ Diese Datei beschreibt immer nur den **aktuellen** Stand. Wer fertig ist, übers
 
 ## Zuletzt gemacht
 
+- Fünfte Gegenprüfung von ChatGPT (`GEGENPRUEFUNG_CHATGPT_5.md`, Basis `d6b5fae`) nachgestellt und bewertet: K1 bis K7 bestätigt, K6 ist ein echter Textverlust. `REVIEW_CLAUDE_5.md`. **Quellcode unverändert**, die Korrektur wartet auf den Nutzer (T16).
 - Vierte Gegenprüfung von ChatGPT (`GEGENPRUEFUNG_CHATGPT_4.md`, Basis `ecc88a4`) bewertet und umgesetzt: Mod 8.4, Browser-Skript 9.4. Ursache, Änderung, Test und Grenze je Befund: `REVIEW_CLAUDE_4.md`.
 - Mod: J1 `renewFx`, `undoFx`. J2 `sheetInfo`, `kindValue`, Ereignisse für Attribute. J3 `readSheet`, `startAsk`, `nextAsk`, `isMute`. J4 `giveKey`. J5 `onJournal`, `onLoot`, `dropParts`, neues Feld `done`. J6 `loseConc`, `backInPlace`, `changeEffects`, `fixArea`.
 - Browser-Skript: J4 `connect`. J5 `sendSafe` (ersetzt `sendPack`), `sendEntry`, `sendLoot`, `answered`.
@@ -29,7 +30,7 @@ Gemeinsames Repository: `Skyfaller89/Roll20-Interface-Mod`
 | Claude | ja | ja | hat bereits Commits hochgeladen |
 | ChatGPT | ja | **nein**, GitHub lehnt mit 403 ab | liefert Patches, Claude prüft und trägt sie ein |
 
-ChatGPT hat `HANDOVER.md`, `AGENTS.md` und `TASKS.md` gelesen und die Regeln akzeptiert. Code-Review (`REVIEW_CHATGPT.md`) und die Gegenprüfungen 1, 3 und 4 (`GEGENPRUEFUNG_CHATGPT*.md`) liegen vor. ChatGPT hat zwölf eigene Verhaltensproben ausgeführt, `npm test` nicht.
+ChatGPT hat `HANDOVER.md`, `AGENTS.md` und `TASKS.md` gelesen und die Regeln akzeptiert. Code-Review (`REVIEW_CHATGPT.md`) und die Gegenprüfungen 1, 3, 4 und 5 (`GEGENPRUEFUNG_CHATGPT*.md`) liegen vor. ChatGPT hat zwölf eigene Verhaltensproben ausgeführt, `npm test` nicht.
 
 ## Geprüft
 
@@ -42,8 +43,8 @@ ChatGPT hat `HANDOVER.md`, `AGENTS.md` und `TASKS.md` gelesen und die Regeln akz
 
 ## Nächster Schritt
 
-1. ChatGPT prüft unabhängig den Unterschied `ecc88a4...entwicklung/mod-7.1-browser-8.1`, vor allem `renewFx` (J1), `nextAsk` (J3) und `done`/`sendSafe` (J5). Keine Codeänderung ohne Auftrag.
-2. Der Nutzer probiert 8.4 / 9.4 in einer Spielkopie (`TASKS.md`, T7).
+1. Der Nutzer entscheidet über die Korrekturrunde 8.5 / 9.5 zu K1 bis K7 (T16).
+2. Danach probiert der Nutzer die Fassung in einer Spielkopie (`TASKS.md`, T7).
 3. Erst nach seiner Freigabe kommt der Zweig in `main`.
 
 ## Offene Fragen

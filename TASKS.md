@@ -8,6 +8,7 @@ Status: `offen` · `in Arbeit (KI, Datum)` · `wartet auf Nutzer` · `erledigt`
 |---|---|---|
 | T1 | Ergebnisse des Praxistests sammeln (Liste unten) | wartet auf Nutzer |
 | T2 | Zeit-Funktion: Kalender oder Zug-Timer, was soll anders werden? | wartet auf Nutzer |
+| T16 | Korrekturrunde 8.5 / 9.5 zu K1 bis K7 freigeben (`REVIEW_CLAUDE_5.md`), vor dem Praxistest T7 | wartet auf Nutzer |
 | T7 | Mod 8.4 / Browser-Skript 9.4 in einer Spielkopie testen und freigeben oder ablehnen (Liste unten) | wartet auf Nutzer |
 
 ### Test der Fassung 8.4 / 9.4 zu T7
