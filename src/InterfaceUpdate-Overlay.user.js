@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Interface Update für Roll20
 // @namespace    inileiste
-// @version      8.0
+// @version      8.1
 // @description  Feste Leiste mit Initiative, Heiltränken, Ansichten, neues Interface, Aktionen, Journal, Beute, Kalender, Pointer und Ping. Läuft nur zusammen mit der Mod Interface Update ab 7.0 im Spiel.
 // @match        https://app.roll20.net/editor
 // @match        https://app.roll20.net/editor/*
@@ -14,7 +14,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '8.0';
+  const VERSION = '8.1';
   if (typeof document === 'undefined') { // versehentlich als Roll20-Mod eingefügt
     log('FALSCHE DATEI: Das ist das Browser-Skript für Tampermonkey. Hier gehört InterfaceUpdate.js hinein.');
     return;
@@ -908,6 +908,8 @@
   const SPUR = /INISPUR1:(\w+):([0-9a-f]{6}):([\w-]+):(n?)([\d,;-]+):/;
   const showRemote = (m) => {
     const [, who, color, page, start, data] = m;
+    const here = pageNow();
+    if (here && String(here.id) !== page) return;
     const old = remote.get(who);
     const go = old && old.page === page && !start ? old : { page, pts: old && old.page === page ? old.pts : [] };
     go.color = `#${color}`;
@@ -1002,17 +1004,24 @@
     trail = trail.filter((p) => now - p.t < LIFE);
     const color = /^#[0-9a-f]{6}$/i.test(model.color || '') ? model.color : '#e02b2b';
     pings = pings.filter((p) => now - p.t < PING);
+    // Die Kartenumrechnung nur einmal je Animationsbild lesen.
+    let checked = false;
+    let current = null;
+    const frameView = () => {
+      if (!checked) { checked = true; current = needView(); }
+      return current;
+    };
     pings.forEach((p) => {
       const age = Math.max(0, now - p.t);
       if (!p.page) { drawPing(p.x, p.y, 0.6, p.color, age); return; }
-      const v = needView();
+      const v = frameView();
       if (v && v.page === p.page) drawPing(v.x + p.mx * v.k, v.y + p.my * v.k, v.k, p.color, age);
     });
     drawTrail(trail, color, now);
     remote.forEach((g, who) => {
       g.pts = g.pts.filter((p) => now - p.t < LIFE);
       if (!g.pts.length) { remote.delete(who); return; }
-      const v = needView();
+      const v = frameView();
       if (v && v.page === g.page) drawTrail(g.pts.filter((p) => p.t <= now).map((p) => ({ t: p.t, gap: p.gap, x: v.x + p.mx * v.k, y: v.y + p.my * v.k })), g.color, now);
     });
     pen.globalAlpha = 1;
@@ -1556,12 +1565,23 @@
   const JRN = /INIJRN1:(\d+):(\d+):(\d+):([\w%.-]+):/;
   const jrParts = new Map();
   const readJournal = ([, id, n, all, x]) => {
-    const got = jrParts.get(id) || [];
-    got[n - 1] = x;
-    jrParts.set(id, got);
-    if (got.filter(Boolean).length < Number(all)) return;
+    const count = Number(all);
+    const index = Number(n);
+    if (!Number.isInteger(count) || count < 1 || count > 4096 || !Number.isInteger(index) || index < 1 || index > count || x.length > 6000) return;
+    const now = Date.now();
+    jrParts.forEach((v, k) => { if (now - v.at > 60000) jrParts.delete(k); });
+    if (!jrParts.has(id)) {
+      if (jrParts.size >= 8) jrParts.delete(jrParts.keys().next().value);
+      jrParts.set(id, { count, at: now, got: [], received: 0 });
+    }
+    const p = jrParts.get(id);
+    if (p.count !== count) { jrParts.delete(id); return; }
+    if (!p.got[index - 1]) p.received += 1;
+    p.got[index - 1] = x;
+    if (p.received !== count) return;
     jrParts.delete(id);
-    const o = JSON.parse(decodeURIComponent(got.join('')));
+    const o = JSON.parse(decodeURIComponent(p.got.join('')));
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return;
     if (o.cfg) { fillCfg(o.cfg); return; }
     if (o.all) jr.list.clear();
     (o.set || []).forEach((e) => jr.list.set(e.i, e));
@@ -1786,11 +1806,15 @@
       const film = /\.(webm|mp4)(\?|$)/i.test(u);
       const el = document.createElement(film ? 'video' : 'img');
       if (film) Object.assign(el, { muted: true, loop: true, autoplay: true, playsInline: true });
-      el.addEventListener(film ? 'loadeddata' : 'load', () => { if (card.picId === id) card.pic.replaceChildren(el); });
       let over = false;
       const nextOne = () => { if (!over) { over = true; load(); } };
       const late = setTimeout(nextOne, 8000); // manche Adressen antworten gar nicht
-      el.addEventListener(film ? 'loadeddata' : 'load', () => { over = true; clearTimeout(late); });
+      el.addEventListener(film ? 'loadeddata' : 'load', () => {
+        if (over) return;
+        over = true;
+        clearTimeout(late);
+        if (card.picId === id) card.pic.replaceChildren(el);
+      });
       el.addEventListener('error', () => { clearTimeout(late); nextOne(); });
       el.src = u;
     };
@@ -1876,7 +1900,7 @@
     const list = model.list;
     host.style.display = model.off || !hasBar() ? 'none' : 'block'; // bleibt auch ohne Kampf stehen
     const keep = new Set(list.map((m) => m.key));
-    cards.forEach((c, k) => { if (!keep.has(k)) { c.el.remove(); cards.delete(k); } });
+    cards.forEach((c, k) => { if (!keep.has(k)) { c.picId = null; c.el.remove(); cards.delete(k); } });
     if (model.off) return;
     showRound();
     if (!cardPop.hidden && !list.some((m) => m.key === cardKey && m.who)) cardPop.hidden = true;
@@ -1991,16 +2015,16 @@
       const text = el.textContent || '';
       if (!MINE.test(text)) return;
       const signed = /:K(\w{16}):\s*$/.exec(text);
-      const key = /INIKEY1:(\w+):(\w{16}):/.exec(text);
+      const key = /INIKEY1:(\w+):(\w{16}):\s*$/.exec(text);
       if (key) {
-        if (key[1] === nonce) seal = key[2];
+        if (key[1] !== nonce || !el.matches('.message.whisper')) return;
+        if (seal && seal !== key[2]) { last = 0; connected = false; jrParts.clear(); }
+        seal = key[2];
         stash(el);
         return;
       }
-      if (seal && (!signed || signed[1] !== seal)) {
-        if (signed) stash(el); // für jemand anderen bestimmt; Getipptes bleibt sichtbar stehen
-        return;
-      }
+      // Vor dem Schlüsselaustausch keinerlei Nutzdaten annehmen.
+      if (!seal || !signed || signed[1] !== seal || !el.matches('.message.whisper')) return;
       stash(el);
       try { handle(text); } catch (e) { console.warn('Interface Update:', e); }
     });

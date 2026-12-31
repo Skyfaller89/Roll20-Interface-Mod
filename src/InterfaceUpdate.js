@@ -1,4 +1,4 @@
-/* Interface Update 7.0 (frueher IniLeiste) - Mod-Teil. Laeuft nur zusammen mit dem Browser-Skript in Tampermonkey
+/* Interface Update 7.1 (frueher IniLeiste) - Mod-Teil. Laeuft nur zusammen mit dem Browser-Skript in Tampermonkey
  * Chat: !leiste  (oeffnet das Menue, nur fuer den SL)
  */
 /* global IniLeiste, on, state, Campaign, getObj, findObjs, createObj, sendChat, sendPing, playerIsGM, log, randomInteger, getSheetItem */
@@ -180,9 +180,20 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     return !pages.length || pages.includes(main) ? main : pages[0];
   };
 
-  // Noch nicht im Spiel: Token auf der SL-Ebene oder auf einer anderen Seite (ausser die Gruppe ist aufgeteilt)
-  const isHidden = (tok, page) => tok.get('layer') === 'gmlayer'
-    || (pageOf(tok) !== page && !Campaign().get('playerspecificpages'));
+  // Sichtbarkeit anhand der jeweils freigegebenen Seite und Ebene.
+  const isHidden = (tok, page) => !['objects', 'foreground'].includes(tok.get('layer')) || pageOf(tok) !== page;
+  // Individuelle Spielerseiten koennen je nach Tisch als Objekt oder JSON vorliegen.
+  const playerPage = (pid) => {
+    let pages = Campaign().get('playerspecificpages');
+    if (typeof pages === 'string') {
+      try { pages = JSON.parse(pages); } catch (e) { return null; }
+    }
+    return (pages && pages[pid]) || Campaign().get('playerpageid');
+  };
+  const pageAllowed = (pid, page) => Boolean(page && getObj('page', page) && (playerIsGM(pid) || playerPage(pid) === page));
+  const visibleTo = (pid, tok) => playerIsGM(pid) || !isHidden(tok, playerPage(pid));
+  const controls = (pid, tok) => controllers(tok).some((x) => x === pid || x === 'all');
+  const mayControl = (pid, tok) => Boolean(tok && (playerIsGM(pid) || (visibleTo(pid, tok) && controls(pid, tok))));
 
   const isOpen = (e, page) => {
     if (!e.id || e.id === '-1') return true;
@@ -191,21 +202,21 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   };
 
   // Wen sehen die Spieler am Zug? Ist ein Verdeckter dran, bleibt die letzte sichtbare Figur markiert.
-  const publicEntry = (o) => {
+  const publicEntry = (o, pid) => {
     if (!o.length) return null;
-    const page = fightPage(o);
+    const page = pid ? playerPage(pid) : fightPage(o);
     if (isOpen(o[0], page)) return o[0];
     const fits = (e) => isOpen(e, page) && !isDown(tokenOf(e));
     return o.find((e) => keyOf(e) === S().pubTurn && fits(e)) || o.find((e) => fits(e) && !atEnd(e)) || null;
   };
 
   // full = true liefert auch Verdecktes und darf nur an den SL gehen
-  const readModel = (full) => {
+  const readModel = (full, pid) => {
     const order = readOrder();
     const seen = {};
     const list = [];
-    const page = fightPage(order);
-    const top = full ? order[0] : publicEntry(order);
+    const page = !full && pid ? playerPage(pid) : fightPage(order);
+    const top = full ? order[0] : publicEntry(order, pid);
     order.forEach((e) => {
       const isTok = e.id && e.id !== '-1';
       const tok = isTok ? getObj('graphic', e.id) : null;
@@ -410,23 +421,31 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   // Roll20 fluestert nach Namen. Heisst noch jemand oder eine Figur wie die Spielleitung, geht es ueber /w gm,
   // sonst koennte ein Spieler durch Umbenennen Geheimes mitlesen.
   const plainName = (t) => String(t).replace(/"/g, '').trim().toLowerCase();
-  let chars = { at: 0, names: new Set() };
   const address = (pl) => {
     const name = plainName(pl.get('_displayname'));
-    const twins = findObjs({ _type: 'player' }).filter((x) => x.id !== pl.id && plainName(x.get('_displayname')) === name);
-    if (playerIsGM(pl.id)) {
-      if (Date.now() - chars.at > 10000) chars = { at: Date.now(), names: new Set(findObjs({ _type: 'character' }).map((x) => plainName(x.get('name')))) };
-      return !name || twins.length || chars.names.has(name) ? 'gm' : quoted(pl);
+    const twins = findObjs({ _type: 'player' }).some((x) => x.id !== pl.id && plainName(x.get('_displayname')) === name);
+    const matches = findObjs({ _type: 'character' }).filter((x) => plainName(x.get('name')) === name);
+    if (playerIsGM(pl.id)) return !name || name === 'gm' || twins || matches.length ? 'gm' : quoted(pl);
+    const ambiguous = !name || name === 'gm' || twins || matches.some((x) => {
+      const ctl = String(x.get('controlledby') || '').split(',').filter(Boolean);
+      return ctl.length !== 1 || ctl[0] !== pl.id;
+    });
+    if (ambiguous) {
+      if (!warned[`adresse:${pl.id}`]) {
+        warned[`adresse:${pl.id}`] = true;
+        whisper(`Mehrdeutiger Flüstername: <b>${esc(pl.get('_displayname'))}</b>. Private Nachrichten pausieren, bis der Name eindeutig ist.`);
+      }
+      return null;
     }
-    if (twins.length && !warned[`zwilling:${name}`]) {
-      warned[`zwilling:${name}`] = true;
-      whisper(`Zwei Personen heißen <b>${esc(pl.get('_displayname'))}</b>. Bitte gebt euch verschiedene Namen, sonst landen Nachrichten beim Falschen.`);
-    }
+    delete warned[`adresse:${pl.id}`];
     return quoted(pl);
   };
   const tell = (pid, html) => {
     const pl = onlinePlayer(pid);
-    if (pl) sendChat(NAME, `/w ${address(pl)} ${html}`, null, { noarchive: true });
+    const to = pl && address(pl);
+    if (!to) return false;
+    sendChat(NAME, `/w ${to} ${html}`, null, { noarchive: true });
+    return true;
   };
   // Nachrichten an das Browser-Skript tragen einen Schluessel, den nur dieser Spieler kennt. So kann sie niemand faelschen.
   const sealOf = (pid) => {
@@ -436,8 +455,14 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   const ini = (pid, text) => tell(pid, `${text}K${sealOf(pid)}:`);
 
   // Spieler bekommen Verdecktes und TP-Zahlen gar nicht erst geschickt
-  const overlayList = (gm) => (S().on ? readModel(gm).list.map((m) => ({
-    key: m.key, id: gm ? m.id : '', active: m.active, side: m.side, value: m.value, label: gm ? m.gmLabel || m.label : m.label,
+  const publicKeys = new Map();
+  let publicNo = 0;
+  const publicKey = (key) => {
+    if (!publicKeys.has(key)) publicKeys.set(key, `p${++publicNo}`);
+    return publicKeys.get(key);
+  };
+  const overlayList = (gm, pid) => (S().on ? readModel(gm, pid).list.map((m) => ({
+    key: gm ? m.key : publicKey(m.key), id: gm ? m.id : '', active: m.active, side: m.side, value: m.value, label: gm ? m.gmLabel || m.label : m.label,
     hidden: m.hidden || undefined, hurt: m.hurt, down: m.down, ds: m.ds, re: m.re || undefined, fx: m.fx, count: m.count, nth: m.nth, reinf: m.reinf || undefined, who: m.who,
     src: S().source === 'avatar' ? m.src || m.raw : m.raw || m.src, alt: m.src
   })) : []);
@@ -449,34 +474,27 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     return /^#[0-9a-f]{6}$/i.test(c) ? c : undefined;
   };
 
-  // Aenderungen an Gegnern duerfen bei den Spielern nicht einmal eine leere Nachricht ausloesen
-  const forSig = (gm) => {
-    const ok = (id) => gm || (getObj('graphic', id) && !isSecret(getObj('graphic', id)));
-    return [Object.keys(S().acts).filter(ok).map((k) => k + S().acts[k]), conc.filter((c) => ok(c.id)).map((c) => c.i + c.id + c.dc), Object.keys(S().ds).filter(ok).map((k) => [k, S().ds[k]])];
-  };
-  const overlaySig = (gm) => JSON.stringify([journalRev(gm), forSig(gm), S().useActs, calFor(gm), S().playerPins, Object.keys(S().clients).map(colorOf), S().on, S().round, S().hurt, S().soon, S().turnTime, S().call,
-    S().turnTime ? (gm ? S().turnAt : S().turnAtPub) : 0, !gm && readOrder().slice(0, 1).map(keyOf), overlayList(gm)]);
-
-  const sendTo = (pid) => {
-    const pl = onlinePlayer(pid);
-    if (!pl) return;
+  // Nur freigegebene Daten je Empfaenger vergleichen. Die laufende Uhr und der
+  // Transportzeitstempel duerfen allein keine neue Nachricht ausloesen.
+  const overlayData = (pid) => {
     const gm = playerIsGM(pid);
-    const data = JSON.stringify({ t: Date.now(), next: mayAdvance(pid), gm, color: colorOf(pid), jrev: journalRev(gm), jpin: gm || S().playerPins || undefined, off: !S().on || undefined, round: S().round, wounds: S().hurt,
-      time: S().turnTime ? { total: S().turnTime * 1000, left: timeLeft(gm ? S().turnAt : S().turnAtPub) } : undefined,
-      acts: actsFor(pid), ask: asksFor(pid), cal: calFor(gm), you: gm ? '' : roleOf(pid), roll: (!gm && S().call && missing(pid).length > 0) || undefined, list: overlayList(gm) });
-    ini(pid, `INILEISTE1:${toHex(data)}:`);
+    return { next: mayAdvance(pid, true), gm, color: colorOf(pid), jrev: journalRev(gm), jpin: gm || S().playerPins || undefined, off: !S().on || undefined, round: S().round, wounds: S().hurt,
+      time: S().turnTime ? { total: S().turnTime * 1000, at: gm ? S().turnAt : S().turnAtPub } : undefined,
+      acts: actsFor(pid), ask: asksFor(pid), cal: calFor(gm), you: gm ? '' : roleOf(pid), roll: (!gm && S().call && missing(pid).length > 0) || undefined, list: overlayList(gm, pid) };
   };
-
+  const sendTo = (pid, model, sig) => {
+    if (!onlinePlayer(pid)) return;
+    const data = model || overlayData(pid);
+    const payload = { ...data, t: Date.now(), time: data.time ? { total: data.time.total, left: timeLeft(data.time.at) } : undefined };
+    if (ini(pid, `INILEISTE1:${toHex(JSON.stringify(payload))}:`)) sentSig[pid] = sig || JSON.stringify(data);
+  };
   const syncOverlay = (known) => {
     const ids = Object.keys(S().clients);
-    if (!ids.length) { sentSig = {}; return; }
-    [true, false].forEach((gm) => {
-      const mine = ids.filter((pid) => playerIsGM(pid) === gm);
-      if (!mine.length) return;
-      const sig = overlaySig(gm);
-      if (sig === sentSig[gm]) return;
-      sentSig[gm] = sig;
-      mine.filter((pid) => pid !== known).forEach(sendTo);
+    Object.keys(sentSig).filter((id) => !S().clients[id]).forEach((id) => delete sentSig[id]);
+    ids.filter((id) => id !== known && onlinePlayer(id)).forEach((pid) => {
+      const model = overlayData(pid);
+      const sig = JSON.stringify(model);
+      if (sig !== sentSig[pid]) sendTo(pid, model, sig);
     });
   };
 
@@ -530,10 +548,10 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   };
 
   // Naechste sichtbare Figur aus Sicht der Spieler. Besiegte und Rundenzaehler zaehlen nicht.
-  const nextUp = (o) => {
-    const pub = publicEntry(o);
+  const nextUp = (o, pid) => {
+    const pub = publicEntry(o, pid);
     if (!pub) return null;
-    const page = fightPage(o);
+    const page = pid ? playerPage(pid) : fightPage(o);
     const i = o.indexOf(pub);
     return o.slice(i + 1).concat(o.slice(0, i)).find((e) => !atEnd(e) && isOpen(e, page) && !(S().skip && isDown(tokenOf(e)))) || null;
   };
@@ -552,11 +570,11 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     const o = readOrder();
     const mine = (e) => {
       const tok = tokenOf(e);
-      return Boolean(tok) && controllers(tok).includes(pid);
+      return Boolean(tok) && controls(pid, tok);
     };
     if (!S().soon) return '';
-    if (mine(publicEntry(o))) return 'now';
-    return mine(nextUp(o)) ? 'next' : '';
+    if (mine(publicEntry(o, pid))) return 'now';
+    return mine(nextUp(o, pid)) ? 'next' : '';
   };
 
   const newTurn = (o) => {
@@ -632,6 +650,16 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   const label = (tok) => esc(tok.get('name') || 'Token');
   const owners = (tok) => controllers(tok).filter((pid) => pid !== 'all' && !playerIsGM(pid));
   const isSecret = (tok) => !controllers(tok).length || isHidden(tok, fightPage(readOrder()));
+  // Oeffentlicher Chat ist kampagnenweit sichtbar, auch bei getrennten Gruppen.
+  const reportVisible = (tok, html) => {
+    if (isSecret(tok)) { whisper(html); return; }
+    const players = findObjs({ _type: 'player' }).filter((p) => !playerIsGM(p.id));
+    if (players.every((p) => visibleTo(p.id, tok))) sendChat(NAME, html, null, { noarchive: true });
+    else {
+      whisper(html);
+      players.filter((p) => visibleTo(p.id, tok)).forEach((p) => tell(p.id, html));
+    }
+  };
 
   // plus > 0 heilt, plus < 0 ist Schaden. Liefert den neuen Stand oder null ohne TP-Balken.
   const changeHp = (tok, plus) => {
@@ -675,7 +703,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
         text += concButtons(concNo);
       }
       whisper(text);
-      if (!isSecret(tok)) owners(tok).forEach((pid) => tell(pid, text));
+      owners(tok).filter((pid) => visibleTo(pid, tok)).forEach((pid) => tell(pid, text));
     });
     lastHp = now;
   };
@@ -684,12 +712,17 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     const c = conc.find((x) => x.i === i);
     const tok = c && getObj('graphic', c.id);
     if (!tok) { tell(pid, 'Dieser Rettungswurf ist schon erledigt.'); return; }
-    if (!playerIsGM(pid) && !controllers(tok).includes(pid)) return;
+    if (!mayControl(pid, tok)) return;
     conc = conc.filter((x) => x !== c);           // sofort, damit ein Doppelklick nicht zweimal wuerfelt
     let ok = how === 'geschafft';
     let text = '';
     if (!ok && how !== 'verloren') {
       const res = await rollSave(tok, 'con', how);
+      const current = getObj('graphic', c.id);
+      if (!mayControl(pid, current)) {
+        if (current && effectsOf(c.id).some((f) => f.n === 'Konzentration')) conc.push(c);
+        return;
+      }
       ok = res.sum >= c.dc;
       text = ` (${res.text} = <b>${res.sum}</b> gegen SG ${c.dc})`;
     }
@@ -699,10 +732,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   };
 
   // Ergebnisse sehen alle, bei Gegnern und Verdeckten nur die Spielleitung
-  const report = (tok, html) => {
-    if (isSecret(tok)) whisper(html);
-    else sendChat(NAME, html, null, { noarchive: true });
-  };
+  const report = reportVisible;
 
   // ---------- Rettungswuerfe aus beiden Boegen ----------
   const SAVES = { str: ['strength', 'STÄ'], dex: ['dexterity', 'GES'], con: ['constitution', 'KON'], int: ['intelligence', 'INT'], wis: ['wisdom', 'WEI'], cha: ['charisma', 'CHA'] };
@@ -781,9 +811,9 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     const tok = getObj('graphic', id);
     const d = tok && S().ds[id];
     const gm = playerIsGM(pid);
+    if (!mayControl(pid, tok)) return;
     if (!d) { tell(pid, 'Für diese Figur steht kein Todesrettungswurf an.'); return; }
     if (what === 'wurf') {
-      if (!gm && !controllers(tok).includes(pid)) return;
       if (d.x || (!gm && !deathDue(tok))) { tell(pid, 'Gerade steht kein Todesrettungswurf an.'); return; }
       const w = randomInteger(20);
       d.r = S().turnAtPub;
@@ -810,7 +840,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   const toggleAct = (pid, id, a) => {
     const tok = getObj('graphic', id);
     if (!tok || !/^[abrw]$/.test(a) || !S().useActs || !inFight(id)) return;
-    if (!playerIsGM(pid) && (!controllers(tok).includes(pid) || isHidden(tok, fightPage(readOrder())))) return;
+    if (!mayControl(pid, tok)) return;
     const u = usedOf(id);
     const to = u.includes(a) ? u.replace(a, '') : u + a;
     if (to) S().acts[id] = to;
@@ -826,9 +856,8 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
       const tok = tokenOf(o[0]);
       return tok ? pack1(tok, true) : undefined;
     }
-    const page = fightPage(o);
-    const mine = o.map(tokenOf).filter((t) => t && controllers(t).includes(pid) && !isHidden(t, page));
-    const act = tokenOf(publicEntry(o));
+    const mine = o.map(tokenOf).filter((t) => mayControl(pid, t));
+    const act = tokenOf(publicEntry(o, pid));
     const tok = mine.find((t) => act && t.id === act.id) || mine[0];
     return tok ? pack1(tok, Boolean(act) && act.id === tok.id) : undefined;
   };
@@ -837,7 +866,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   const asksFor = (pid) => {
     const gm = playerIsGM(pid);
     const mine = (tok) => {
-      if (!gm) return controllers(tok).includes(pid) && !isHidden(tok, fightPage(readOrder()));
+      if (!gm) return mayControl(pid, tok);
       return !owners(tok).some((x) => onlinePlayer(x)) || isSecret(tok);
     };
     const out = [];
@@ -892,7 +921,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
         const f = !ok ? 1 : good === 'nichts' ? 0 : 0.5;
         const row = { id, res, ok, f, done: hurt(tok, Math.floor(hit.sum * f)) };
         b.rows.push(row);
-        if (res && !isSecret(tok)) owners(tok).forEach((pid) => tell(pid, `<b>${label(tok)}</b>: Rettungswurf ${SAVES[ab][1]} ${res.text} = <b>${res.sum}</b>, ${ok ? 'geschafft' : 'misslungen'}. <b>${Math.floor(hit.sum * f)} Schaden</b>.`));
+        if (res) owners(tok).filter((pid) => visibleTo(pid, tok)).forEach((pid) => tell(pid, `<b>${label(tok)}</b>: Rettungswurf ${SAVES[ab][1]} ${res.text} = <b>${res.sum}</b>, ${ok ? 'geschafft' : 'misslungen'}. <b>${Math.floor(hit.sum * f)} Schaden</b>.`));
       });
       safeDraw();
       fromBlast = 0;
@@ -965,14 +994,13 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     const to = changeHp(tok, sum);
     const html = `<div style="border:1px solid #7d8c92;padding:6px;background:#f7f1e3;color:#222">&#129514; <b>${label(tok)}</b> trinkt: ${p.n}<br>`
       + `${dice.join(' + ')} + ${p.b} = <b>${sum} TP</b></div>`;
-    if (isSecret(tok)) whisper(html);
-    else sendChat(NAME, html, null, { noarchive: true });
+    reportVisible(tok, html);
     return to === null ? `<b>${label(tok)}</b> hat keinen TP-Balken. Bitte die ${sum} TP selbst eintragen.` : '';
   };
 
   // ---------- Eigene Figuren eines Spielers ----------
-  const ownTokens = (pid) => findObjs({ _type: 'graphic', _pageid: fightPage(readOrder()) })
-    .filter((t) => t.get('layer') === 'objects' && t.get('represents') && controllers(t).includes(pid));
+  const ownTokens = (pid) => findObjs({ _type: 'graphic', _pageid: playerPage(pid) })
+    .filter((t) => t.get('layer') === 'objects' && t.get('represents') && mayControl(pid, t));
   const missing = (pid) => {
     const known = readOrder().map((e) => e.id);
     return ownTokens(pid).filter((t) => !known.includes(t.id));
@@ -982,7 +1010,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   const targets = (msg, id, again) => {
     const pid = msg.playerid;
     const gm = playerIsGM(pid);
-    const mine = (t) => t && (gm || (controllers(t).some((x) => x === pid || x === 'all') && t.get('layer') === 'objects'));
+    const mine = (t) => mayControl(pid, t) && (gm || t.get('layer') === 'objects');
     const pick = (id ? [getObj('graphic', id)] : (msg.selected || []).map((x) => getObj('graphic', x._id))).filter(mine);
     if (pick.length || id) return pick;
     if (gm) { whisper('Bitte zuerst Tokens auf der Karte auswählen.'); return []; }
@@ -995,12 +1023,16 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
 
   // ---------- Initiative wuerfeln ----------
   const readSheet = async (id, name) => {
+    if (typeof getSheetItem === 'function') {
+      let late = null;
+      const stopAt = new Promise((done) => { late = setTimeout(done, 4000); });
+      try {
+        const value = await Promise.race([getSheetItem(id, name), stopAt]);
+        if (value !== undefined && value !== null && value !== '') return value;
+      } catch (e) { /* bei alten Boegen direkt nach dem Attribut suchen */ }
+      finally { clearTimeout(late); }
+    }
     try {
-      if (typeof getSheetItem === 'function') {
-        let late = null;
-        const stopAt = new Promise((done) => { late = setTimeout(done, 4000); });       // manche Boegen antworten nie
-        try { return await Promise.race([getSheetItem(id, name), stopAt]); } finally { clearTimeout(late); }
-      }
       const at = findObjs({ _type: 'attribute', _characterid: id }).find((x) => x.get('name') === name);
       return at ? at.get('current') : undefined;
     } catch (e) { return undefined; }
@@ -1045,23 +1077,29 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
       }
       if (shared[kin]) done.push({ tok, res: shared[kin] });
     }
-    if (!done.length) return;
     const o = readOrder();
+    const accepted = done.filter(({ tok }) => mayControl(pid, getObj('graphic', tok.id)) && (gm || !o.some((e) => e.id === tok.id)));
+    if (!accepted.length) return;
     const had = o.length > 0;
-    done.forEach(({ tok, res }) => {
+    accepted.forEach(({ tok, res }) => {
       setValue(o, tok.id, String(Math.abs(res.pr)));
       o.find((e) => e.id === tok.id).pr = res.pr;
     });
     saveOrder(sorted(o, had));
     const line = ({ tok, res }) => `<b>${label(tok)}</b>: Initiative <b>${res.pr}</b> (${res.text})`;
-    const open = done.filter((x) => !isSecret(x.tok));
-    const secret = done.filter((x) => isSecret(x.tok));
-    if (open.length) sendChat(NAME, open.map(line).join('<br>'), null, { noarchive: true });
-    if (secret.length) whisper(secret.map(line).join('<br>'));
+    accepted.forEach((x) => reportVisible(x.tok, line(x)));
     safeDraw();
   };
+  const pendingInit = new Set();
   const roll = (toks, mode, pid) => {
-    if (toks.length) rollInitiative(toks, mode, pid).catch((e) => { log(`${NAME}: ${e.stack || e}`); whisper(`Fehler beim Würfeln: ${esc(e.message || e)}`); });
+    const fresh = toks.filter((t) => {
+      if (pendingInit.has(t.id)) return false;
+      pendingInit.add(t.id);
+      return true;
+    });
+    if (fresh.length) rollInitiative(fresh, mode, pid)
+      .catch((e) => { log(`${NAME}: ${e.stack || e}`); whisper(`Fehler beim Würfeln: ${esc(e.message || e)}`); })
+      .finally(() => fresh.forEach((t) => pendingInit.delete(t.id)));
   };
   const MODES = ['normal', 'vorteil', 'nachteil'];
 
@@ -1229,13 +1267,10 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     S().effect = true;
   };
 
-  const mayAdvance = (pid) => {
+  const mayAdvance = (pid, publicOnly = false) => {
     if (playerIsGM(pid)) return true;
-    const e = readOrder()[0];
-    const tok = e && e.id !== '-1' ? getObj('graphic', e.id) : null;
-    if (!tok) return false;
-    const ctl = controllers(tok);
-    return ctl.includes(pid) || ctl.includes('all');
+    const o = readOrder();
+    return mayControl(pid, tokenOf(publicOnly ? publicEntry(o, pid) : o[0]));
   };
 
   // Hauptmenue: nur, was man im Kampf braucht. Alles andere liegt in den Untermenues.
@@ -1379,11 +1414,11 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     let to = null;
     if (at === 'token') {
       const tok = (msg.selected || []).map((x) => getObj('graphic', x._id)).filter(Boolean)[0];
-      if (tok && (playerIsGM(msg.playerid) || controllers(tok).includes(msg.playerid))) to = { page: pageOf(tok), x: tok.get('left'), y: tok.get('top') };
+      if (mayControl(msg.playerid, tok)) to = { page: pageOf(tok), x: tok.get('left'), y: tok.get('top') };
       if (!to) return 'Der Eintrag ist gespeichert, aber ohne Markierung: Bitte ein Token auswählen und beim Eintrag auf „Markierung setzen“ klicken.';
     } else {
       const pg = at && getObj('page', String(at.page));
-      if (!pg || !Number.isFinite(at.x) || !Number.isFinite(at.y)) return 'Die Stelle für die Markierung war nicht lesbar.';
+      if (!pg || !pageAllowed(msg.playerid, pg.id) || !Number.isFinite(at.x) || !Number.isFinite(at.y)) return 'Die Stelle für die Markierung war nicht lesbar.';
       to = { page: pg.id, x: Math.round(Math.min(Math.max(at.x, 0), pg.get('width') * 70)), y: Math.round(Math.min(Math.max(at.y, 0), pg.get('height') * 70)) };
     }
     dropPin(e);
@@ -1391,7 +1426,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     let pin = null;
     try {
       pin = createObj('pin', Object.assign({
-        pageid: to.page, x: to.x, y: to.y, visibleTo: e.k === 'gr' ? 'all' : '', tooltipVisibleTo: 'all', tooltipTitleVisibleTo: 'all', notesVisibleTo: 'all', nameplateVisibleTo: 'all',
+        pageid: to.page, x: to.x, y: to.y, visibleTo: e.k === 'gr' ? 'all' : '', tooltipVisibleTo: e.k === 'gr' ? 'all' : '', tooltipTitleVisibleTo: e.k === 'gr' ? 'all' : '', notesVisibleTo: e.k === 'gr' ? 'all' : '', nameplateVisibleTo: e.k === 'gr' ? 'all' : '',
         customizationType: 'icon', icon: e.q ? 'base-exclamation' : e.k === 'gr' ? 'base-scrollOpen' : 'base-lock', bgColor: colorOf(e.p) || '#242424', shape: 'teardrop', scale: 1,
         link: book ? book.id : '', linkType: book ? 'handout' : '', subLinkType: e.k === 'gr' ? 'headerPlayer' : 'headerGM', notesDesynced: true
       }, pinLook(e)));
@@ -1451,8 +1486,13 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
       tell(msg.playerid, 'Der Eintrag wurde inzwischen von jemand anderem geändert. Deine Fassung steht als eigener Eintrag darunter.');
       return;
     }
+    const text = String(o.x || '').slice(0, 6000);
+    if (J().list.reduce((n, q) => n + String(q.x || '').length, 0) - String(e.x || '').length + text.length > MAX_TEXT) {
+      tell(msg.playerid, 'Das Journal ist voll. Die Änderung wurde nicht gespeichert.');
+      return;
+    }
     e.h = String(o.h || '').trim().slice(0, 80);
-    e.x = String(o.x || '').slice(0, 6000);
+    e.x = text;
     if (o.q !== undefined) e.q = QUEST[o.q] || '';
     e.u = Date.now();
     const pl = getObj('player', msg.playerid);
@@ -1469,14 +1509,19 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
       const [id, nr, total, data] = args;
       const n = Number(nr);
       const all = Number(total);
-      if (!/^\w{1,12}$/.test(id) || !(all >= 1 && all <= 40) || !(n >= 1 && n <= all) || !data) return;
-      if (!parts[pid] || parts[pid].id !== id) parts[pid] = { id, got: [] };
+      if (!/^\w{1,12}$/.test(id) || !Number.isInteger(all) || !Number.isInteger(n) || !(all >= 1 && all <= 40) || !(n >= 1 && n <= all) || !data || data.length > 1500) return;
+      const now = Date.now();
+      Object.keys(parts).filter((p) => now - parts[p].t > 60000).forEach((p) => delete parts[p]);
+      if (!parts[pid] || parts[pid].id !== id) parts[pid] = { id, all, t: now, got: [] };
+      if (parts[pid].all !== all) { delete parts[pid]; return; }
       parts[pid].got[n - 1] = data;
       if (parts[pid].got.filter(Boolean).length < all) return;
       const text = parts[pid].got.join('');
       delete parts[pid];
-      const o = JSON.parse(decodeURIComponent(text));
-      if (o.loot) onLoot(msg, o.loot);
+      let o;
+      try { o = JSON.parse(decodeURIComponent(text)); } catch (e) { tell(pid, 'Der Eintrag konnte nicht gelesen werden.'); return; }
+      if (!o || typeof o !== 'object' || Array.isArray(o)) return;
+      if (o.loot && typeof o.loot === 'object' && !Array.isArray(o.loot)) onLoot(msg, o.loot);
       else if (o.i) changeEntry(msg, o);
       else addEntry(msg, o);
       return;
@@ -1519,7 +1564,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
       if (!playerIsGM(pid) && e.p !== pid) return;
       dropPin(e);
       touch(e);
-    } else if (a === 'zeige' && e.pin) {
+    } else if (a === 'zeige' && e.pin && pageAllowed(pid, e.pin.page)) {
       sendPing(e.pin.x, e.pin.y, e.pin.page, pid, true, pid);
     }
   };
@@ -1585,8 +1630,9 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
       const c = Math.min(it.c, count(o.c === undefined ? it.c : o.c));
       if (to === it.to) return;
       quiet = Boolean(it.v);
-      it.c -= c;
       const same = L().items.find((x) => x !== it && x.n === it.n && x.x === it.x && x.to === to && Boolean(x.v) === Boolean(it.v));
+      if (!same && c < it.c && L().items.length >= 400) { tell(pid, 'Die Beuteliste ist voll. Der Stapel wurde nicht geteilt.'); return; }
+      it.c -= c;
       if (same) same.c += c;
       else { L().n += 1; L().items.push({ i: L().n, n: it.n, c, x: it.x, to, v: it.v }); }
       if (!it.c) L().items = L().items.filter((x) => x !== it);
@@ -1715,11 +1761,11 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   // Leuchtspur eines Pointers an alle anderen mit Browser-Skript weiterreichen (nur Zahlen, nichts wird gespeichert)
   const spurAt = {};
   const relayTrail = (pid, page, data) => {
-    if (!/^[\w-]{5,40}$/.test(page) || !/^n?(-?\d{1,6},-?\d{1,6},-?\d{1,6};){1,24}$/.test(data)) return;
+    if (!pageAllowed(pid, page) || !/^n?(-?\d{1,6},-?\d{1,6},-?\d{1,6};){1,24}$/.test(data)) return;
     if (Date.now() - (spurAt[pid] || 0) < 100) return;
     spurAt[pid] = Date.now();
     const color = (colorOf(pid) || '#e02b2b').slice(1);
-    Object.keys(S().clients).filter((x) => x !== pid)
+    Object.keys(S().clients).filter((x) => x !== pid && pageAllowed(x, page))
       .forEach((x) => ini(x, `INISPUR1:${pid.replace(/\W/g, '').slice(-8)}:${color}:${page}:${data}:`));
   };
 
@@ -1728,11 +1774,11 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   const shortId = (pid) => pid.replace(/\W/g, '').slice(-8);
   const relayPing = (pid, page, data) => {
     const m = /^(-?\d{1,6}),(-?\d{1,6})$/.exec(data);
-    if (!m || !getObj('page', page) || Date.now() - (pingAt[shortId(pid)] || { t: 0 }).t < 300) return;
+    if (!m || !pageAllowed(pid, page) || Date.now() - (pingAt[shortId(pid)] || { t: 0 }).t < 300) return;
     const p = { t: Date.now(), pid, page, x: Number(m[1]), y: Number(m[2]) };
     pingAt[shortId(pid)] = p;
     const color = (colorOf(pid) || '#e02b2b').slice(1);
-    const others = findObjs({ _type: 'player' }).filter((x) => x.get('_online') && x.id !== pid).map((x) => x.id);
+    const others = findObjs({ _type: 'player' }).filter((x) => x.get('_online') && x.id !== pid && pageAllowed(x.id, page)).map((x) => x.id);
     others.filter((x) => S().clients[x]).forEach((x) => ini(x, `INIPING1:${shortId(pid)}:${color}:${page}:${p.x},${p.y}:`));
     const plain = others.filter((x) => !S().clients[x]);
     if (plain.length) sendPing(p.x, p.y, page, pid, false, plain);
@@ -1740,7 +1786,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   // Ein Browser-Skript konnte die Stelle nicht berechnen: dann dort den normalen Roll20-Ping zeigen
   const plainPing = (pid, who) => {
     const p = pingAt[who];
-    if (p && p.pid !== pid && Date.now() - p.t < 4000) sendPing(p.x, p.y, p.page, p.pid, false, [pid]);
+    if (p && p.pid !== pid && pageAllowed(pid, p.page) && Date.now() - p.t < 4000) sendPing(p.x, p.y, p.page, p.pid, false, [pid]);
   };
 
   // ---------- Einstellungen der Mod mit Erklaerung ----------
@@ -1876,7 +1922,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     if (cmd === 'ping') { relayPing(msg.playerid, a, b); return; }
     if (cmd === 'pingersatz') { plainPing(msg.playerid, a); return; }
     if (cmd === 'spur') { relayTrail(msg.playerid, a, b); return; }
-    if (cmd === 'trennen') { delete S().clients[msg.playerid]; return; }
+    if (cmd === 'trennen') { delete S().clients[msg.playerid]; delete parts[msg.playerid]; delete sentSig[msg.playerid]; return; }
     if (!playerIsGM(msg.playerid)) return;
     switch (cmd) {
       case 'zurück':
@@ -2100,11 +2146,13 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     });
     on('change:campaign:turnorder', safeDraw);
     ['add:attribute', 'change:attribute:current'].forEach((x) => on(x, (at) => { if (at.get('name') === 'npc') delete sheets[at.get('_characterid')]; }));
-    on('change:player:_online', (pl) => { if (!pl.get('_online')) delete S().clients[pl.id]; });
+    on('change:player:_online', (pl) => {
+      if (!pl.get('_online')) { delete S().clients[pl.id]; delete parts[pl.id]; delete sentSig[pl.id]; }
+    });
     setInterval(safeDraw, CFG.pollMs);   // faengt auch Aenderungen durch andere Mods ab
     safeDraw();
-    log(`${NAME} 7.0 bereit. Menue im Chat: !leiste`);
-    whisper('<b>Interface Update 7.0 läuft.</b> Menü: <b>!leiste</b>');
+    log(`${NAME} 7.1 bereit. Menue im Chat: !leiste`);
+    whisper('<b>Interface Update 7.1 läuft.</b> Menü: <b>!leiste</b>');
   });
 
   return { redraw: safeDraw, next };
