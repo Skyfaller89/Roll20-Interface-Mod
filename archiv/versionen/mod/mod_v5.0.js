@@ -1,0 +1,1833 @@
+/* Interface Update 5.0 (frueher IniLeiste) - Leiste, Journal und Pointer fuer Roll20
+ * Chat: !leiste  (oeffnet das Menue, nur fuer den SL)
+ */
+/* global on, state, Campaign, getObj, findObjs, createObj, sendChat, sendPing, playerIsGM, toBack, log, randomInteger, getSheetItem */
+var InterfaceUpdate = InterfaceUpdate || (() => {
+  'use strict';
+
+  // ---------- Einstellungen, die du gefahrlos aendern kannst ----------
+  const CFG = {
+    size: 60,             // Portraetgroesse der Wartenden in Pixeln (70 = 1 Feld)
+    activeFactor: 4 / 3,  // wer am Zug ist, ist 1/3 groesser
+    gap: 6,               // Abstand zwischen den Portraets
+    margin: 6,            // Innenabstand der Leiste
+    wing: 84,             // Breite der Verzierung links und rechts
+    textHeight: 28,       // Platz fuer den Initiativewert
+    frames: 8,            // Animationsschritte
+    frameMs: 60,          // Millisekunden pro Schritt
+    ringMs: 120,          // so oft folgt der Marker dem Token (Millisekunden)
+    ringStep: 2,          // Grad pro Schritt, wenn Standbilder sich drehen sollen (Menue)
+    ringColors: { spieler: '#a8dcff', npc: '#ff2a2a' }, // einfacher Ring, solange kein Marker-Bild gewaehlt ist
+    pollMs: 1000,         // so oft wird auf Aenderungen geprueft
+    colorBar: '#151f22',     // Hintergrund der Leiste
+    colorDeco: '#7d8c92',    // Eckornamente
+    colorAlly: '#8fa3ab',    // Rahmen: von Spielern gesteuert
+    colorFoe: '#c22a2a',     // Rahmen: Gegner und NSC
+    colorOther: '#5f6f76',   // Rahmen: eigene Eintraege, z. B. Rundenzaehler
+    tintFoe: '#e58a8a',      // Rottoenung der Gegnerbilder ('transparent' = keine)
+    tintHurt: ['transparent', '#ff9a9a', '#ff5a5a', '#ff2a2a'],   // unverletzt, bis 1/2, bis 1/4, 0 TP
+    tintDown: '#4a4a4a',     // besiegt
+    colorActive: '#ffffff',
+    colorText: '#ffffff',
+    font: 'Contrail One'
+  };
+  // --------------------------------------------------------------------
+
+  const NAME = 'Interface Update';
+  const KEY = 'IniLeiste';       // Speicherplatz im Spiel, bleibt gleich, damit nichts verloren geht
+  const FONT_SIZES = [8, 10, 12, 14, 16, 18, 20, 22, 26, 32, 40, 56, 72, 100, 200, 300];
+  const LAYERS = ['foreground', 'objects'];
+  const isJump = () => Campaign().get('_release') === 'jumpgate';
+
+  let cards = {};        // key -> Karte auf dem Spielfeld
+  let decor = [];        // Hintergrund
+  let current = '';      // Signatur der zuletzt gezeichneten Leiste
+  let layoutSig = '';
+  let timer = null;
+  const rings = {};      // Marker: 'pub' sehen alle, 'gm' liegt auf der SL-Ebene
+  let lastHp = {};       // TP der Konzentrierten beim letzten Blick
+  let followAt = null;   // Platz der Leiste, wenn sie dem Zug folgt
+  let lastTurn = null;
+  let gmRow = { sig: '', objs: [] };   // Zeile mit verdeckten Gegnern, nur auf der SL-Ebene
+  let roundTxt = null;
+  let timerTxt = null;
+  let lastKeys = null;   // Reihenfolge beim letzten Blick, fuer den Rundenzaehler
+  let goingBack = false;
+  const warned = {};
+
+  const S = () => state[KEY];
+  const font = (px) => FONT_SIZES.reduce((a, b) => (Math.abs(b - px) < Math.abs(a - px) ? b : a));
+  const esc = (t) => String(t).replace(/[&<>"'@{}[\]%|()]/g, (c) => `&#${c.charCodeAt(0)};`);
+  const whisper = (html) => sendChat(NAME, `/w gm ${html}`, null, { noarchive: true });
+
+  const initState = () => {
+    const defaults = { on: true, bar: true, clients: {}, effect: true, marker: '', markers: { spieler: '', npc: '' }, roles: {}, factors: {}, spin: false, gallery: [], follow: false, camera: false, gmRow: true, round: 1,
+      hurt: true, skip: true, group: true, soon: true, hpBar: 3, turnTime: 0, turnAt: 0, turnAtPub: 0, pubTurn: '', always: true, foeSecret: true, shareInit: true, call: false, inits: {}, journal: { n: 0, rev: 0, list: [], books: {} }, playerPins: true, effects: {}, undo: [], reinf: {}, markerSize: 1.5, scale: 1.6, layer: isJump() ? 'foreground' : 'objects', source: 'token', pos: {}, portraits: {}, objs: [] };
+    const old = state[KEY] || {};
+    if (old.ver !== 13) {            // Werte aus aelteren Versionen anheben
+      delete old.layer;
+      if (old.scale === 1) delete old.scale;
+    }
+    state[KEY] = Object.assign(defaults, old, { ver: 13 });
+  };
+
+  // ---------- Daten lesen ----------
+  const readOrder = () => {
+    try {
+      const o = JSON.parse(Campaign().get('turnorder') || '[]');
+      return Array.isArray(o) ? o : [];
+    } catch (e) { return []; }
+  };
+
+  // Mods duerfen nur Bilder aus der eigenen Bibliothek verwenden
+  const usable = (src) => {
+    const m = /^(https:\/\/(?:s3\.amazonaws\.com\/)?files\.d20\.io\/images\/.+\/)[^/?]+(\.[a-z0-9]+)(\?.*)?$/i.exec(src || '');
+    return m ? `${m[1]}thumb${m[2]}${m[3] || ''}` : '';
+  };
+
+  const portraitKey = (tok) => tok.get('represents') || tok.id;
+
+  const nameKey = (tok) => `name:${tok.get('name') || tok.id}`;
+
+  const portrait = (tok) => {
+    const chr = tok.get('represents') ? getObj('character', tok.get('represents')) : null;
+    const a = usable(tok.get('imgsrc'));
+    const b = chr ? usable(chr.get('avatar')) : '';
+    const own = S().portraits[tok.id] || S().portraits[portraitKey(tok)] || S().portraits[nameKey(tok)] || '';
+    // Das Bild des Tokens, mit dem gewuerfelt wurde, hat Vorrang. Zugewiesene Bilder sind nur Ersatz.
+    return S().source === 'avatar' ? (b || a || own) : (a || own || b);
+  };
+
+  const initials = (name) => (name || '').split(/\s+/).filter(Boolean).slice(0, 2)
+    .map((w) => w[0].toUpperCase()).join('') || '?';
+
+  const controllers = (tok) => {
+    const chr = tok.get('represents') ? getObj('character', tok.get('represents')) : null;
+    return String((chr || tok).get('controlledby') || '').split(',').filter(Boolean);
+  };
+
+  const num = (v) => {
+    const f = parseFloat(String(v).replace(',', '.'));
+    return isNaN(f) ? null : f;
+  };
+  // Rundenzaehler und Eintraege ohne Zahl stehen immer am Ende
+  const atEnd = (e) => num(e.pr) === null || (e.id === '-1' && Boolean(e.formula));
+
+  // Roll20 schiebt die Liste bei jedem Zug weiter. Fuer die Anzeige wird das zurueckgedreht: hoechster Wert links.
+  const fixedOrder = (list) => {
+    const n = list.length;
+    const vals = list.map((m) => (m.end ? null : num(m.value)));
+    const max = Math.max(...vals.filter((v) => v !== null));
+    const i = Math.max(0, vals.findIndex((v, k) => v !== null && v === max && vals[(k + n - 1) % n] !== max));
+    return list.slice(i).concat(list.slice(0, i));
+  };
+
+  const tokenOf = (e) => (e && e.id && e.id !== '-1' ? getObj('graphic', e.id) : null) || null;
+
+  // Anteil der Trefferpunkte, null wenn der Balken nicht gepflegt ist
+  const hpPart = (tok) => {
+    const v = num(tok.get(`bar${S().hpBar}_value`));
+    const max = num(tok.get(`bar${S().hpBar}_max`));
+    return v === null || !(max > 0) ? null : v / max;
+  };
+  const hpText = (tok) => {
+    const v = num(tok.get(`bar${S().hpBar}_value`));
+    const max = num(tok.get(`bar${S().hpBar}_max`));
+    return v === null ? '' : `${v}${max > 0 ? `/${max}` : ''}`;
+  };
+  const hurtLevel = (tok) => {
+    const q = hpPart(tok);
+    if (q === null || q > 0.5) return 0;
+    if (q > 0.25) return 1;
+    return q > 0 ? 2 : 3;
+  };
+  // Besiegt ist nur, wen kein Spieler steuert. Spielerfiguren behalten ihren Zug fuer Todesrettungswuerfe.
+  const isDown = (tok) => {
+    if (!tok || controllers(tok).length) return false;
+    const q = hpPart(tok);
+    return q !== null && q <= 0;
+  };
+
+  const effectsOf = (key) => S().effects[key] || [];
+
+  // Gleiche Gegner mit gleichem Wert, die nebeneinander stehen, teilen sich ein Portraet
+  const groupList = (list) => {
+    if (!S().group) return list;
+    const out = [];
+    list.forEach((m) => {
+      const g = out[out.length - 1];
+      if (g && m.side === 'foe' && g.members[0].kind === m.kind) g.members.push(m);
+      else out.push({ members: [m] });
+    });
+    return out.map(({ members }) => {
+      const first = members[0];
+      if (members.length < 2) return first;
+      const up = members.filter((m) => !m.down);
+      const live = up.length ? up : members;
+      const act = members.find((m) => m.active);
+      const fx = [];
+      (act ? [act] : live).forEach((m) => m.fx.forEach((f) => {
+        const old = fx.find((x) => x.n === f.n);
+        if (!old) fx.push(Object.assign({}, f));
+        else old.l = old.l && f.l ? Math.max(old.l, f.l) : 0;
+      }));
+      return Object.assign({}, first, {
+        active: Boolean(act), id: members.map((m) => m.id).join(','), down: !up.length, fx,
+        hurt: act ? act.hurt : Math.max(...live.map((m) => m.hurt)),
+        count: live.length, nth: act ? live.indexOf(act) + 1 : 0,
+        reinf: first.reinf,
+        who: first.who && members.map((m, i) => Object.assign({}, m.who[0], { n: `${m.who[0].n} ${i + 1}` }))
+      });
+    });
+  };
+
+  const pageOf = (tok) => tok.get('_pageid') || tok.get('pageid');
+
+  // Seite, auf der gekaempft wird: die der Spieler, sonst die des ersten sichtbaren Tokens
+  const fightPage = (order) => {
+    const pages = order.map((e) => (e.id && e.id !== '-1' ? getObj('graphic', e.id) : null))
+      .filter((t) => t && t.get('layer') !== 'gmlayer').map(pageOf);
+    const main = Campaign().get('playerpageid');
+    return !pages.length || pages.includes(main) ? main : pages[0];
+  };
+
+  // Noch nicht im Spiel: Token auf der SL-Ebene oder auf einer anderen Seite (ausser die Gruppe ist aufgeteilt)
+  const isHidden = (tok, page) => tok.get('layer') === 'gmlayer'
+    || (pageOf(tok) !== page && !Campaign().get('playerspecificpages'));
+
+  const isOpen = (e, page) => {
+    if (!e.id || e.id === '-1') return true;
+    const tok = getObj('graphic', e.id);
+    return Boolean(tok) && !isHidden(tok, page);
+  };
+
+  // Wen sehen die Spieler am Zug? Ist ein Verdeckter dran, bleibt die letzte sichtbare Figur markiert.
+  const publicEntry = (o) => {
+    if (!o.length) return null;
+    const page = fightPage(o);
+    if (isOpen(o[0], page)) return o[0];
+    const fits = (e) => isOpen(e, page) && !isDown(tokenOf(e));
+    return o.find((e) => keyOf(e) === S().pubTurn && fits(e)) || o.find((e) => fits(e) && !atEnd(e)) || null;
+  };
+
+  // full = true liefert auch Verdecktes und darf nur an den SL gehen
+  const readModel = (full) => {
+    const order = readOrder();
+    const seen = {};
+    const list = [];
+    const page = fightPage(order);
+    const top = full ? order[0] : publicEntry(order);
+    order.forEach((e) => {
+      const isTok = e.id && e.id !== '-1';
+      const tok = isTok ? getObj('graphic', e.id) : null;
+      if (isTok && !tok) return;
+      const hidden = Boolean(tok) && isHidden(tok, page);
+      if (hidden && !full) return;   // Verstecktes nie verraten
+      const base = tok ? tok.id : `c:${e.custom}`;
+      seen[base] = (seen[base] || 0) + 1;
+      const src = tok ? portrait(tok) : '';
+      const secret = !full && S().foeSecret && Boolean(tok) && !controllers(tok).length;
+      list.push({
+        key: `${base}#${seen[base]}`,
+        active: e === top,
+        end: atEnd(e),
+        hidden,
+        gmLabel: tok ? initials(tok.get('name')) : '',
+        id: keyOf(e),
+        kind: tok ? JSON.stringify([tok.get('represents'), tok.get('name'), tok.get('imgsrc'), e.pr, hidden, S().reinf[tok.id] || 0]) : '',
+        down: (S().hurt || S().skip) && isDown(tok),
+        hurt: tok && S().hurt && !secret ? hurtLevel(tok) : 0,
+        fx: secret ? [] : effectsOf(keyOf(e)).map((f) => ({ n: f.n, l: f.l })),
+        who: full && tok ? [{ i: tok.id, n: tok.get('name') || 'Token', h: hpText(tok) }] : undefined,
+        count: 1,
+        nth: 0,
+        reinf: tok && hidden ? S().reinf[tok.id] || 0 : 0,
+        side: !tok ? 'other' : (controllers(tok).length ? 'ally' : 'foe'),
+        value: e.pr === undefined || e.pr === null || e.pr === '' ? '–' : String(e.pr),
+        src,
+        raw: tok ? tok.get('imgsrc') || '' : '',
+        label: tok ? (tok.get('showplayers_name') ? initials(tok.get('name')) : '?')
+          : String(e.custom || '?').slice(0, 9)
+      });
+      if (tok && !src && !warned[nameKey(tok)]) {
+        warned[nameKey(tok)] = true;
+        whisper(`Kein nutzbares Bild für <b>${esc(tok.get('name') || 'Token')}</b> (kommt nicht aus deiner Bibliothek). Über <b>!leiste</b> &rarr; „Bild zuweisen“ kannst du eins festlegen.`);
+      }
+    });
+    return { page, round: S().round, list: groupList(fixedOrder(list)) };
+  };
+
+  // ---------- Zeichnen ----------
+  const remember = (o) => { if (o) S().objs.push([o.get('_type') || o.get('type'), o.id]); return o; };
+  const forget = (o) => {
+    if (!o) return;
+    S().objs = S().objs.filter((x) => x[1] !== o.id);
+    try { o.remove(); } catch (e) { /* schon weg */ }
+  };
+
+  // Objekte auf der Vordergrundebene sollen nicht ausblenden, wenn ein Token darunter steht
+  const noFade = () => (S().layer === 'foreground' ? { fadeOnOverlap: false } : {});
+
+  // Beliebige geschlossene Form, Mittelpunkt bei cx/cy
+  const poly = (pageid, layer, cx, cy, w, h, pts, fill, stroke, sw) => {
+    const base = Object.assign({ pageid, layer, fill, stroke, stroke_width: sw }, noFade());
+    const v2 = () => createObj('pathv2', Object.assign({ shape: 'pol', x: cx, y: cy, points: JSON.stringify(pts) }, base));
+    const v1 = () => createObj('path', Object.assign({
+      left: cx, top: cy, width: w, height: h,
+      path: JSON.stringify(pts.map((q, i) => [i ? 'L' : 'M', q[0], q[1]]))
+    }, base));
+    for (const t of (isJump() ? [v2, v1] : [v1, v2])) {
+      try { const o = t(); if (o) return remember(o); } catch (e) { /* naechste Variante */ }
+    }
+    return null;
+  };
+
+  // Rechteck mit abgeschraegten Ecken
+  const plate = (pageid, cx, cy, w, h, cut, fill, stroke, sw) => poly(pageid, S().layer, cx, cy, w, h, [
+    [cut, 0], [w - cut, 0], [w, cut], [w, h - cut], [w - cut, h], [cut, h], [0, h - cut], [0, cut], [cut, 0]
+  ], fill, stroke, sw);
+
+  // Eckornament aus einer durchgehenden Linie; dir 1 = links, -1 = rechts gespiegelt
+  const bracket = (pageid, cx, cy, w, h, dir) => poly(pageid, S().layer, cx, cy, w, h, [
+    [0, 0], [0.55, 0], [0.62, 0.14], [0.78, 0.17], [0.88, 0.32], [0.9, 0.55], [1, 0.72], [1, 1], [1, 0], [0, 0]
+  ].map(([x, y]) => [(dir > 0 ? x : 1 - x) * w, y * h]), 'transparent', CFG.colorDeco, 2);
+
+  const moveTo = (o, x, y) => { if (o) o.set(o.get('_type') === 'pathv2' ? { x, y } : { left: x, top: y }); };
+
+  const SIDE = { ally: 'colorAlly', foe: 'colorFoe', other: 'colorOther' };
+  const makeFrame = (pageid, m, p) => (m.active
+    ? poly(pageid, S().layer, p.x, p.cy, p.cw, p.ch,       // Wimpel mit Spitze nach unten
+      [[0, 0], [p.cw, 0], [p.cw, p.ch * 0.84], [p.cw / 2, p.ch], [0, p.ch * 0.84], [0, 0]],
+      'transparent', CFG.colorActive, 5)
+    : poly(pageid, S().layer, p.x, p.cy, p.cw, p.ch,
+      [[0, 0], [p.cw, 0], [p.cw, p.ch], [0, p.ch], [0, 0]], 'transparent', CFG[SIDE[m.side]], 3));
+
+  const tintOf = (m) => {
+    if (m.down) return CFG.tintDown;
+    if (S().hurt) return CFG.tintHurt[m.hurt];
+    return m.side === 'foe' ? CFG.tintFoe : 'transparent';
+  };
+  const valueText = (m) => {
+    if (m.count < 2) return m.value;
+    return m.nth ? `${m.value} (${m.nth}/${m.count})` : `${m.value} ×${m.count}`;
+  };
+  const textColor = (m) => {
+    if (m.down) return CFG.colorOther;
+    return m.active ? CFG.colorActive : CFG.colorText;
+  };
+
+  // Zustaende als dunkler Streifen oben im Portraet
+  const makeBadge = (pageid, layer, m, p) => {
+    if (!m.fx.length) return null;
+    const lines = m.fx.slice(0, 3).map((f) => `${f.n.slice(0, 11)}${f.l ? ` ${f.l}` : ''}`);
+    if (m.fx.length > 3) lines[2] = `+${m.fx.length - 2} weitere`;
+    const fs = font(p.s * 0.13);
+    const h = lines.length * fs * 1.35 + 4;
+    const dy = -p.s / 2 + h / 2;
+    const bg = poly(pageid, layer, p.x, p.y + dy, p.s, h, [[0, 0], [p.s, 0], [p.s, h], [0, h], [0, 0]], CFG.colorBar, CFG.colorDeco, 1);
+    const txt = remember(createObj('text', {
+      pageid, layer, text: lines.join('\n'), font_family: CFG.font, color: CFG.colorText,
+      font_size: fs, left: p.x, top: p.y + dy, width: p.s, height: h
+    }));
+    return { bg, txt, dy };
+  };
+  const dropBadge = (b) => { if (b) { forget(b.bg); forget(b.txt); } };
+
+  const makeCard = (pageid, m, p) => {
+    const card = { tint: tintOf(m), src: m.src, side: m.side, label: m.label, value: m.value, pos: Object.assign({}, p) };
+    if (m.src) {
+      card.img = remember(createObj('graphic', Object.assign(noFade(), {
+        subtype: 'token', pageid, layer: S().layer, imgsrc: m.src, name: '',
+        left: p.x, top: p.y, width: p.s, height: p.s,
+        tint_color: tintOf(m)
+      })));
+    }
+    if (!card.img) {
+      card.lab = remember(createObj('text', {
+        pageid, layer: S().layer, text: m.label, font_family: CFG.font, color: CFG.colorText,
+        font_size: font(m.label.length > 2 ? p.s * 0.22 : p.s * 0.45), left: p.x, top: p.y, width: p.s, height: p.s * 0.5
+      }));
+    }
+    card.txt = remember(createObj('text', {
+      pageid, layer: S().layer, text: valueText(m), font_family: CFG.font,
+      color: CFG.colorText, font_size: font(p.f), left: p.x, top: p.ty, width: p.s, height: p.f * 1.3
+    }));
+    return card;
+  };
+
+  const place = (c, p) => {
+    c.pos = p;
+    if (c.img) c.img.set({ left: p.x, top: p.y, width: p.s, height: p.s });
+    if (c.lab) c.lab.set({ left: p.x, top: p.y });
+    if (c.txt) c.txt.set({ left: p.x, top: p.ty });
+    if (c.badge) {
+      moveTo(c.badge.bg, p.x, p.y + c.badge.dy);
+      moveTo(c.badge.txt, p.x, p.y + c.badge.dy);
+    }
+    moveTo(c.frame, p.fx === undefined ? p.x : p.fx, p.cy);
+  };
+
+  const dropCard = (c) => { dropBadge(c.badge); forget(c.frame); forget(c.img); forget(c.lab); forget(c.txt); };
+
+  const stop = () => { if (timer) clearInterval(timer); timer = null; };
+
+  // ---------- Marker um das Token am Zug ----------
+  const isFilm = (src) => /\.(webm|mp4)(\?|$)/i.test(src);
+
+  // ---- Spieler oder NPC? Entscheidet, welcher Marker erscheint.
+  // 1. von Hand festgelegt  2. Charakterbogen ist als NPC markiert  3. von einem Spieler gesteuert
+  let sheet = { id: '', at: 0, npc: false };
+  const npcSheet = (id) => {
+    if (sheet.id !== id || Date.now() - sheet.at > 5000) {
+      const at = findObjs({ _type: 'attribute', _characterid: id }).find((x) => x.get('name') === 'npc');
+      sheet = { id, at: Date.now(), npc: Boolean(at) && /^(1|on|true)$/i.test(String(at.get('current')).trim()) };
+    }
+    return sheet.npc;
+  };
+  const roleKey = (tok) => tok.get('represents') || tok.id;
+  const markerRole = (tok) => {
+    const fixed = S().roles[roleKey(tok)];
+    if (fixed) return fixed;
+    if (tok.get('represents') && npcSheet(tok.get('represents'))) return 'npc';
+    return controllers(tok).length ? 'spieler' : 'npc';
+  };
+  const markerFor = (role) => S().markers[role] || S().marker;
+
+  // Lichtmarker mit langen Strahlen brauchen mehr Platz als die Ringe
+  const markerWidth = (tok) => Math.max(tok.get('width') || 70, tok.get('height') || 70)
+    * S().markerSize * (S().factors[markerFor(markerRole(tok))] || 1);
+
+  const makeMarker = (pageid, layer, x, y, d, role) => {
+    if (markerFor(role)) {
+      const img = remember(createObj('graphic', Object.assign(noFade(), {
+        subtype: 'token', pageid, layer, imgsrc: markerFor(role), name: '',
+        left: x, top: y, width: d, height: d
+      })));
+      if (img) return img;
+    }
+    const e = d * 0.76;
+    const pts = [];
+    for (let i = 0; i <= 48; i += 1) {
+      const a = (i % 48) * Math.PI / 24;
+      pts.push([e / 2 + (e / 2) * Math.cos(a), e / 2 + (e / 2) * Math.sin(a)].map((v) => Math.round(v * 10) / 10));
+    }
+    return poly(pageid, layer, x, y, e, e, pts, 'transparent', CFG.ringColors[role], 6);
+  };
+
+  const dropRing = (slot) => {
+    const g = rings[slot];
+    if (!g) return;
+    clearInterval(g.timer);
+    g.objs.forEach(forget);
+    delete rings[slot];
+  };
+  const dropRings = () => ['pub', 'gm'].forEach(dropRing);
+
+  // hiddenToo nur fuer Dinge verwenden, die auf der SL-Ebene landen
+  const activeToken = (hiddenToo) => {
+    const o = readOrder();
+    return tokenOf(hiddenToo ? o[0] : publicEntry(o));
+  };
+
+  const ringTick = (slot) => {
+    const g = rings[slot];
+    const tok = g && getObj('graphic', g.id);
+    if (!tok || tok.get('layer') !== g.tokLayer) { dropRing(slot); return; }
+    const x = tok.get('left');
+    const y = tok.get('top');
+    const o = g.objs[0];
+    if (!o) return;
+    if (x !== g.x || y !== g.y) moveTo(o, x, y);
+    g.x = x;
+    g.y = y;
+    if (S().spin && g.src && !isFilm(g.src)) {
+      g.angle = (g.angle + CFG.ringStep) % 360;
+      o.set({ rotation: g.angle });
+    }
+  };
+
+  const setRing = (slot, tok) => {
+    if (!tok) { dropRing(slot); return; }
+    const layer = slot === 'gm' ? 'gmlayer' : S().layer;
+    const role = markerRole(tok);
+    const src = markerFor(role);
+    const d = markerWidth(tok);
+    const pageid = pageOf(tok);
+    const sig = JSON.stringify([tok.id, layer, d, pageid, role, src]);
+    if (rings[slot] && rings[slot].sig === sig) return;
+    dropRing(slot);
+    const x = tok.get('left');
+    const y = tok.get('top');
+    rings[slot] = {
+      sig, id: tok.id, tokLayer: tok.get('layer'), src, x, y, angle: 0,
+      objs: [makeMarker(pageid, layer, x, y, d, role)].filter(Boolean),
+      timer: setInterval(() => {
+        try { ringTick(slot); } catch (e) { log(`${NAME}: ${e.stack || e}`); dropRing(slot); }
+      }, CFG.ringMs)
+    };
+  };
+
+  const updateRing = () => {
+    const show = S().on && S().effect;
+    const real = show ? activeToken(true) : null;
+    const open = show ? activeToken() : null;
+    setRing('pub', open);
+    setRing('gm', real && isHidden(real, fightPage(readOrder())) ? real : null);
+  };
+
+  const clear = () => {
+    stop();
+    dropRings();
+    S().objs.forEach(([type, id]) => {
+      const o = getObj(type, id);
+      if (o) { try { o.remove(); } catch (e) { /* egal */ } }
+    });
+    S().objs = [];
+    cards = {};
+    decor = [];
+    gmRow = { sig: '', objs: [] };
+    roundTxt = null;
+    timerTxt = null;
+    current = '';
+    layoutSig = '';
+  };
+
+  // Leiste ueber (oder unter) das Token am Zug setzen. Berechnet wird nur bei Zugwechsel, nicht bei jeder Bewegung.
+  const followPos = (h, page) => {
+    if (!S().follow) { followAt = null; return null; }
+    const tok = activeToken();
+    if (tok && (!followAt || followAt.id !== tok.id || followAt.h !== h)) {
+      const half = markerWidth(tok) / 2;
+      const above = tok.get('top') - half - h - 30;
+      followAt = { id: tok.id, h, page, x: tok.get('left'), y: above > 5 ? above : tok.get('top') + half + 40 };
+    }
+    return followAt && followAt.page === page ? followAt : null;
+  };
+
+  // Bei Zugwechsel die Ansicht aller Spieler auf das Token am Zug schwenken
+  const moveCamera = () => {
+    const e = publicEntry(readOrder());
+    const id = e ? keyOf(e) : '';
+    if (id === lastTurn) return;
+    const first = lastTurn === null;
+    lastTurn = id;
+    const tok = activeToken();
+    if (first || !S().on || !S().camera || !tok) return;
+    sendPing(tok.get('left'), tok.get('top'), tok.get('_pageid') || tok.get('pageid'), null, true);
+  };
+
+  const timeLeft = (at = S().turnAtPub) => (S().turnTime ? Math.max(0, S().turnTime * 1000 - (Date.now() - at)) : 0);
+  const roundText = (model) => (model.list.length ? `Runde ${model.round}` : 'Kein Kampf');
+  const clock = () => {
+    const t = Math.ceil(timeLeft() / 1000);
+    return t ? `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` : 'Zeit!';
+  };
+  const updateTimer = () => {
+    if (!timerTxt || !S().turnTime) return;
+    const t = clock();
+    if (timerTxt.get('text') !== t) timerTxt.set({ text: t, color: timeLeft() <= 10000 ? CFG.tintHurt[2] : CFG.colorText });
+  };
+
+  const layout = (model) => {
+    const pg = getObj('page', model.page);
+    if (!pg) return null;
+    const pageW = Number(pg.get('width')) * 70;
+    const n = model.list.length;
+    const hasActive = model.list.some((m) => m.active);
+    const units = (CFG.margin + CFG.wing) * 2 + n * CFG.size + (n - 1) * CFG.gap
+      + (hasActive ? CFG.size * (CFG.activeFactor - 1) + CFG.gap : 0);
+    const k = Math.min(S().scale, (pageW * 0.96) / units);
+    const w = units * k;
+    const big = CFG.size * CFG.activeFactor * k;
+    const tip = CFG.textHeight * 1.5 * k;
+    const h = big + tip + CFG.margin * 2 * k;
+    const pos = followPos(h, model.page) || S().pos[model.page];
+    const cx = Math.min(Math.max(pos ? pos.x : pageW / 2, w / 2), pageW - w / 2);
+    const top = pos ? pos.y : 10;
+    let x = cx - w / 2 + (CFG.margin + CFG.wing) * k;
+    const slots = model.list.map((m, i) => {
+      const s = m.active ? big : CFG.size * k;
+      const y0 = top + CFG.margin * k;
+      if (m.active && i) x += (CFG.gap / 2) * k;
+      const ch = m.active ? s + tip : s;
+      const slot = {
+        x: x + s / 2, y: y0 + s / 2, s, ty: y0 + s + (m.active ? tip * 0.4 : (CFG.textHeight / 2) * k), f: (m.active ? 28 : 22) * k,
+        cy: y0 + ch / 2, cw: s + 2 * k, ch: ch + 2 * k
+      };
+      x += s + (m.active ? 1.5 : 1) * CFG.gap * k;
+      return slot;
+    });
+    return { cx, cy: top + h / 2, w, h, k, slots, hasActive };
+  };
+
+  const draw = () => {
+    const model = readModel();
+    if (!S().on || !S().bar || (!model.list.length && !S().always)) {
+      if (layoutSig) clear();
+      return;
+    }
+    const L = layout(model);
+    if (!L) return;
+    const sig = JSON.stringify([model, L, S().layer, S().turnTime > 0, S().hurt]);
+    if (sig === current) return;
+    stop();
+
+    const lsig = JSON.stringify([model.page, S().layer, L.cx, L.cy, L.w, L.h, L.hasActive, S().turnTime > 0]);
+    const fresh = lsig !== layoutSig;
+    if (fresh) {
+      const samePage = layoutSig && JSON.parse(layoutSig)[0] === model.page && JSON.parse(layoutSig)[1] === S().layer;
+      if (!samePage) clear();
+      decor.forEach(forget);
+      const bw = (CFG.wing - 8) * L.k;
+      const bh = CFG.size * L.k;
+      const by = L.cy - L.h / 2 + CFG.margin * L.k + bh / 2;
+      const bx = L.w / 2 - (CFG.margin + CFG.wing / 2) * L.k;
+      decor = [
+        plate(model.page, L.cx, L.cy, L.w, L.h, 10 * L.k, CFG.colorBar, CFG.colorBar, 1),
+        bracket(model.page, L.cx - bx, by, bw, bh, 1),
+        bracket(model.page, L.cx + bx, by, bw, bh, -1)
+      ];
+      forget(roundTxt);
+      roundTxt = remember(createObj('text', {
+        pageid: model.page, layer: S().layer, text: roundText(model), font_family: CFG.font, color: CFG.colorText,
+        font_size: font(22 * L.k), left: L.cx - bx, top: by + bh / 2 + 22 * L.k, width: bw, height: 28 * L.k
+      }));
+      forget(timerTxt);
+      timerTxt = S().turnTime ? remember(createObj('text', {
+        pageid: model.page, layer: S().layer, text: clock(), font_family: CFG.font, color: CFG.colorText,
+        font_size: font(22 * L.k), left: L.cx + bx, top: by + bh / 2 + 22 * L.k, width: bw, height: 28 * L.k
+      })) : null;
+      layoutSig = lsig;
+    }
+    current = sig;
+    if (roundTxt) roundTxt.set({ text: roundText(model) });
+
+    const wanted = {};
+    model.list.forEach((m) => { wanted[m.key] = true; });
+    Object.keys(cards).forEach((k) => { if (!wanted[k]) { dropCard(cards[k]); delete cards[k]; } });
+
+    let created = false;
+    const moves = model.list.map((m, i) => {
+      const to = L.slots[i];
+      let c = cards[m.key];
+      if (c && (c.src !== m.src || c.label !== m.label || c.side !== m.side)) { dropCard(c); c = null; }
+      if (!c) {
+        c = makeCard(model.page, m, Object.assign({}, to, { s: Math.max(4, to.s * 0.2) }));
+        // Platzhalter wachsen nicht mit, daher gleich in Endgroesse setzen
+        if (c.lab) c.lab.set({ font_size: font(m.label.length > 2 ? to.s * 0.22 : to.s * 0.45) });
+        cards[m.key] = c;
+        created = true;
+      }
+      const look = JSON.stringify([m.active, m.side, to.cw, to.ch]);
+      if (c.look !== look) {
+        forget(c.frame);
+        c.frame = makeFrame(model.page, m, Object.assign({}, to, { x: c.pos.x }));
+        c.look = look;
+        created = true;
+      }
+      if (c.txt) c.txt.set({ text: valueText(m), font_size: font(m.count > 1 ? to.f * 0.8 : to.f), color: textColor(m) });
+      if (c.lab) c.lab.set({ color: !m.down && m.hurt ? CFG.tintHurt[m.hurt] : textColor(m) });
+      const tint = tintOf(m);
+      if (c.img && c.tint !== tint) c.img.set({ tint_color: tint });
+      c.tint = tint;
+      const fxLook = JSON.stringify([m.fx, to.s]);
+      if (c.fxLook !== fxLook) {
+        dropBadge(c.badge);
+        c.badge = makeBadge(model.page, S().layer, m, Object.assign({}, to, { x: c.pos.x }));
+        c.fxLook = fxLook;
+        if (c.badge) created = true;
+      }
+      const from = Object.assign({}, c.pos);
+      // Wer vom Anfang ans Ende wandert, schrumpft links weg und waechst rechts neu
+      const wrap = to.x - from.x > (CFG.size + CFG.gap) * L.k * 1.5;
+      return { c, from, to, wrap };
+    });
+
+    // Einzige Stelle, an der die Reihenfolge zaehlt: Hintergrund ganz nach hinten.
+    // Zur Sicherheit ein zweites Mal, falls Roll20 noch mit dem Anlegen beschaeftigt war.
+    if (fresh || created) {
+      const back = () => {
+        try { if (decor[0] && getObj(decor[0].get('_type'), decor[0].id)) toBack(decor[0]); } catch (e) { log(`${NAME}: ${e}`); }
+      };
+      back();
+      setTimeout(back, 500);
+    }
+
+    const lerp = (a, b, t) => a + (b - a) * t;
+    let f = 0;
+    timer = setInterval(() => {
+      try {
+      f += 1;
+      const raw = Math.min(1, f / CFG.frames);
+      const t = 1 - Math.pow(1 - raw, 3);
+      moves.forEach(({ c, from, to, wrap }) => {
+        if (raw === 1) { place(c, Object.assign({}, to)); return; }
+        if (wrap) {
+          const first = raw < 0.5;
+          const p = first ? from : to;
+          const q = first ? 1 - raw * 2 : raw * 2 - 1;
+          place(c, Object.assign({}, p, { s: Math.max(4, p.s * q), fx: to.x, cy: to.cy }));
+          return;
+        }
+        if (from.x === to.x && from.y === to.y && from.s === to.s && from.ty === to.ty) return;
+        place(c, { x: lerp(from.x, to.x, t), y: lerp(from.y, to.y, t), s: lerp(from.s, to.s, t), ty: lerp(from.ty, to.ty, t), f: to.f, cy: to.cy });
+      });
+      if (raw === 1) stop();
+      } catch (e) { stop(); log(`${NAME}: ${e.stack || e}`); }
+    }, CFG.frameMs);
+  };
+
+  // ---------- Verbindung zum Browser-Skript (fest am Bildschirmrand) ----------
+  // Die Daten gehen als Fluesternachricht nur an Spieler, deren Browser-Skript sich angemeldet hat.
+  let sentSig = {};
+  const toHex = (t) => encodeURIComponent(t).split('').map((c) => c.charCodeAt(0).toString(16).padStart(2, '0')).join('');
+
+  const quoted = (pl) => `"${String(pl.get('_displayname')).replace(/"/g, '')}"`;
+  const onlinePlayer = (pid) => {
+    const pl = pid && pid !== 'all' ? getObj('player', pid) : null;
+    return pl && pl.get('_online') ? pl : null;
+  };
+  const tell = (pid, html) => {
+    const pl = onlinePlayer(pid);
+    if (pl) sendChat(NAME, `/w ${quoted(pl)} ${html}`, null, { noarchive: true });
+  };
+
+  // Spieler bekommen Verdecktes und TP-Zahlen gar nicht erst geschickt
+  const overlayList = (gm) => (S().on ? readModel(gm).list.map((m) => ({
+    key: m.key, id: gm ? m.id : '', active: m.active, side: m.side, value: m.value, label: gm ? m.gmLabel || m.label : m.label,
+    hidden: m.hidden || undefined, hurt: m.hurt, down: m.down, fx: m.fx, count: m.count, nth: m.nth, reinf: m.reinf || undefined, who: m.who,
+    src: S().source === 'avatar' ? m.src || m.raw : m.raw || m.src, alt: m.src
+  })) : []);
+
+  // Farbe, die sich der Spieler in Roll20 gegeben hat, fuer seinen Pointer
+  const colorOf = (pid) => {
+    const pl = getObj('player', pid);
+    const c = pl ? String(pl.get('color')) : '';
+    return /^#[0-9a-f]{6}$/i.test(c) ? c : undefined;
+  };
+
+  const overlaySig = (gm) => JSON.stringify([journalRev(gm), S().playerPins, Object.keys(S().clients).map(colorOf), S().on, S().round, S().hurt, S().soon, S().turnTime, S().call,
+    S().turnTime ? (gm ? S().turnAt : S().turnAtPub) : 0, !gm && readOrder().slice(0, 1).map(keyOf), overlayList(gm)]);
+
+  const sendTo = (pid) => {
+    const pl = onlinePlayer(pid);
+    if (!pl) return;
+    const gm = playerIsGM(pid);
+    const data = JSON.stringify({ t: Date.now(), next: mayAdvance(pid), gm, color: colorOf(pid), jrev: journalRev(gm), jpin: gm || S().playerPins || undefined, off: !S().on || undefined, round: S().round, wounds: S().hurt,
+      time: S().turnTime ? { total: S().turnTime * 1000, left: timeLeft(gm ? S().turnAt : S().turnAtPub) } : undefined,
+      you: gm ? '' : roleOf(pid), roll: (!gm && S().call && missing(pid).length > 0) || undefined, list: overlayList(gm) });
+    sendChat(NAME, `/w ${quoted(pl)} INILEISTE1:${toHex(data)}:`, null, { noarchive: true });
+  };
+
+  const syncOverlay = (known) => {
+    const ids = Object.keys(S().clients);
+    if (!ids.length) { sentSig = {}; return; }
+    [true, false].forEach((gm) => {
+      const mine = ids.filter((pid) => playerIsGM(pid) === gm);
+      if (!mine.length) return;
+      const sig = overlaySig(gm);
+      if (sig === sentSig[gm]) return;
+      sentSig[gm] = sig;
+      mine.filter((pid) => pid !== known).forEach(sendTo);
+    });
+  };
+
+  // Verdeckte Gegner als eigene Zeile unter der Leiste. Alles liegt auf der SL-Ebene, Spieler bekommen es nie zu sehen.
+  const drawGmRow = () => {
+    const full = readModel(true);
+    const list = full.list.filter((m) => m.hidden);
+    const pg = getObj('page', full.page);
+    if (!S().on || !S().bar || !S().gmRow || !list.length || !pg) {
+      gmRow.objs.forEach(forget);
+      gmRow = { sig: '', objs: [] };
+      return;
+    }
+    const open = readModel();
+    const L = open.list.length || S().always ? layout(open) : null;
+    const pageW = Number(pg.get('width')) * 70;
+    const n = list.length;
+    const units = CFG.margin * 2 + n * CFG.size + (n - 1) * CFG.gap;
+    const k = Math.min(L ? L.k : S().scale, (pageW * 0.96) / units);
+    const w = Math.max(units * k, 150 * k);
+    const title = 24 * k;
+    const h = title + (CFG.margin * 2 + CFG.size + CFG.textHeight) * k;
+    const cx = Math.min(Math.max(L ? L.cx : pageW / 2, w / 2), pageW - w / 2);
+    const top = L ? L.cy + L.h / 2 + 10 * k : 10;
+    const sig = JSON.stringify([full.page, list, k, cx, top, S().hurt]);
+    if (sig === gmRow.sig) return;
+    gmRow.objs.forEach(forget);
+    const layer = 'gmlayer';
+    const page = full.page;
+    const s = CFG.size * k;
+    const text = (t, x, y, px, color) => remember(createObj('text', {
+      pageid: page, layer, text: t, font_family: CFG.font, color, font_size: font(px), left: x, top: y, width: s, height: px * 1.3
+    }));
+    const box = (x, y, bw, bh, fill, stroke, sw) => poly(page, layer, x, y, bw, bh,
+      [[0, 0], [bw, 0], [bw, bh], [0, bh], [0, 0]], fill, stroke, sw);
+    const bg = box(cx, top + h / 2, w, h, CFG.colorBar, CFG.colorDeco, 2);
+    const objs = [bg, text('Verdeckt (nur SL)', cx, top + title * 0.6, 16 * k, CFG.colorDeco)];
+    let x = cx - (n * CFG.size + (n - 1) * CFG.gap) * k / 2 + s / 2;
+    const y = top + title + CFG.margin * k + s / 2;
+    list.forEach((m) => {
+      const img = m.src ? remember(createObj('graphic', {
+        subtype: 'token', pageid: page, layer, imgsrc: m.src, name: '', left: x, top: y, width: s, height: s,
+        tint_color: tintOf(m)
+      })) : null;
+      objs.push(img || text(m.gmLabel, x, y, s * 0.45, CFG.colorText));
+      objs.push(box(x, y, s + 2 * k, s + 2 * k, 'transparent', m.active ? CFG.colorActive : CFG[SIDE[m.side]], m.active ? 6 : 3));
+      const badge = makeBadge(page, layer, m, { x, y, s });
+      if (badge) objs.push(badge.bg, badge.txt);
+      objs.push(text(m.reinf ? `${m.value} (R${m.reinf})` : valueText(m), x, y + s / 2 + (CFG.textHeight / 2) * k, 22 * k, CFG.colorText));
+      x += s + CFG.gap * k;
+    });
+    const sink = () => { try { if (bg && getObj(bg.get('_type'), bg.id)) toBack(bg); } catch (e) { log(`${NAME}: ${e}`); } };
+    sink();
+    setTimeout(sink, 500);
+    gmRow = { sig, objs: objs.filter(Boolean) };
+  };
+
+  // ---------- Zugwechsel: Runden, Zustaende, Besiegte, Ansagen ----------
+  const rotate = (o, fwd) => {
+    if (fwd) {
+      o.push(o.shift());
+      const step = parseFloat(o[0].formula);
+      if (o[0].id === '-1' && !isNaN(step)) o[0].pr = (parseFloat(o[0].pr) || 0) + step;
+      return;
+    }
+    const step = parseFloat(o[0].formula);           // Rundenzaehler wieder herunterzaehlen
+    if (o[0].id === '-1' && !isNaN(step)) o[0].pr = (parseFloat(o[0].pr) || 0) - step;
+    o.unshift(o.pop());
+  };
+
+  const putEffects = (key, list) => {
+    if (list.length) S().effects[key] = list;
+    else delete S().effects[key];
+  };
+
+  // Am Ende des eigenen Zugs laeuft jeder Zustand um eine Runde ab
+  const tickEffects = (key) => {
+    const done = { key, names: [], gone: [] };
+    const left = [];
+    effectsOf(key).forEach((f) => {
+      if (!f.l) { left.push(f); return; }
+      if (f.l > 1) {
+        left.push({ n: f.n, l: f.l - 1 });
+        done.names.push(f.n);
+      } else done.gone.push(f.n);
+    });
+    putEffects(key, left);
+    if (done.gone.length) {
+      const tok = getObj('graphic', key);
+      whisper(`<b>${esc((tok && tok.get('name')) || 'Token')}</b>: ${done.gone.map(esc).join(', ')} ist vorbei.`);
+    }
+    S().undo.push(done);
+    S().undo = S().undo.slice(-60);
+  };
+
+  // Beim Zurueckgehen genau das zuruecknehmen, was der Zug geaendert hat
+  const untickEffects = (key) => {
+    const h = S().undo[S().undo.length - 1];
+    if (!h || h.key !== key) return;
+    S().undo.pop();
+    const list = effectsOf(key).map((f) => (h.names.includes(f.n) && f.l ? { n: f.n, l: f.l + 1 } : f));
+    h.gone.forEach((n) => { if (!list.some((f) => f.n === n)) list.push({ n, l: 1 }); });
+    putEffects(key, list);
+  };
+
+  // Naechste sichtbare Figur aus Sicht der Spieler. Besiegte und Rundenzaehler zaehlen nicht.
+  const nextUp = (o) => {
+    const pub = publicEntry(o);
+    if (!pub) return null;
+    const page = fightPage(o);
+    const i = o.indexOf(pub);
+    return o.slice(i + 1).concat(o.slice(0, i)).find((e) => !atEnd(e) && isOpen(e, page) && !(S().skip && isDown(tokenOf(e)))) || null;
+  };
+
+  const announce = (o) => {
+    // Bei verdeckten Gegnern keine Ansage, sonst waere ihr Zug zu bemerken
+    if (!S().on || !S().soon || !o.length || !isOpen(o[0], fightPage(o))) return;
+    const tok = tokenOf(nextUp(o));
+    if (!tok) return;
+    controllers(tok).filter((pid) => pid === 'all' || !playerIsGM(pid))
+      .forEach((pid) => tell(pid, `<b>${esc(tok.get('name') || 'Deine Figur')}</b> ist als Nächstes dran.`));
+  };
+
+  // Fuer das Browser-Skript: ist dieser Spieler jetzt oder als Naechstes dran?
+  const roleOf = (pid) => {
+    const o = readOrder();
+    const mine = (e) => {
+      const tok = tokenOf(e);
+      return Boolean(tok) && controllers(tok).includes(pid);
+    };
+    if (!S().soon) return '';
+    if (mine(publicEntry(o))) return 'now';
+    return mine(nextUp(o)) ? 'next' : '';
+  };
+
+  const newTurn = (o) => {
+    S().turnAt = Date.now();
+    if (!o.length || isOpen(o[0], fightPage(o))) {
+      S().turnAtPub = S().turnAt;
+      S().pubTurn = o.length ? keyOf(o[0]) : '';
+    } else if (!S().turnAtPub) S().turnAtPub = S().turnAt;
+  };
+
+  const oneStep = (from, to, start, fwd) => {
+    if (fwd) {
+      tickEffects(from);
+      if (to === start) S().round += 1;
+    } else {
+      if (from === start) S().round = Math.max(1, S().round - 1);
+      untickEffects(to);
+    }
+  };
+
+  // Steht ein Besiegter vorn, weiter zum naechsten, der noch steht
+  const skipDown = (o, start, fwd) => {
+    if (!S().skip || !isDown(tokenOf(o[0])) || o.every((e) => isDown(tokenOf(e)) || atEnd(e))) return;
+    while (isDown(tokenOf(o[0]))) {
+      const from = keyOf(o[0]);
+      rotate(o, fwd);
+      oneStep(from, keyOf(o[0]), start, fwd);
+    }
+    saveOrder(o);
+  };
+
+  const startKey = (o) => keyOf(fixedOrder(o.map((e) => ({ e, end: atEnd(e), value: e.pr })))[0].e);
+
+  // Erkennt Zugwechsel an der Reihenfolge selbst, klappt also auch mit den Roll20-Pfeilen und anderen Mods.
+  const trackRound = () => {
+    const o = readOrder();
+    const cur = o.map(keyOf);
+    const prev = lastKeys;
+    const back1 = goingBack;
+    lastKeys = cur;
+    goingBack = false;
+    if (!cur.length) { S().round = 1; S().pubTurn = ''; return; }
+    if ((prev ? prev[0] !== cur[0] : !S().turnAt) || (S().pubTurn !== cur[0] && isOpen(o[0], fightPage(o)))) newTurn(o);
+    if (!prev || prev.length !== cur.length || cur.length < 2 || prev.join() === cur.join()) return;
+    const fwd = prev.slice(1).concat(prev[0]).join() === cur.join();
+    const bwd = [prev[prev.length - 1]].concat(prev.slice(0, -1)).join() === cur.join();
+    if (!fwd && !bwd) return;
+    const dir = !(bwd && (back1 || !fwd));
+    const start = startKey(o);
+    oneStep(prev[0], cur[0], start, dir);
+    skipDown(o, start, dir);
+    if (keyOf(o[0]) !== cur[0]) newTurn(o);
+    if (dir) announce(o);
+  };
+
+  // Verdeckte Verstaerkung taucht auf, sobald ihre Runde erreicht ist
+  const bringReinforcements = () => {
+    Object.keys(S().reinf).forEach((id) => {
+      const tok = getObj('graphic', id);
+      if (!tok || tok.get('layer') !== 'gmlayer') { delete S().reinf[id]; return; }
+      const order = readOrder();
+      if (!S().on || !order.length || S().round < S().reinf[id]) return;
+      delete S().reinf[id];
+      tok.set({ layer: 'objects' });
+      const known = order.some((e) => e.id === id);
+      whisper(`Verstärkung ist da: <b>${esc(tok.get('name') || 'Token')}</b>${known ? '' : ' (noch ohne Initiative)'}`);
+    });
+  };
+
+  // ---------- Trefferpunkte und Konzentration ----------
+  const label = (tok) => esc(tok.get('name') || 'Token');
+  const owners = (tok) => controllers(tok).filter((pid) => pid !== 'all' && !playerIsGM(pid));
+  const isSecret = (tok) => !controllers(tok).length || isHidden(tok, fightPage(readOrder()));
+
+  // plus > 0 heilt, plus < 0 ist Schaden. Liefert den neuen Stand oder null ohne TP-Balken.
+  const changeHp = (tok, plus) => {
+    const bar = `bar${S().hpBar}`;
+    const v = num(tok.get(`${bar}_value`));
+    const max = num(tok.get(`${bar}_max`));
+    if (v === null) return null;
+    const to = plus > 0 ? Math.max(v, max > 0 ? Math.min(max, v + plus) : v + plus) : Math.max(0, v + plus);
+    tok.set({ [`${bar}_value`]: to });
+    return to;
+  };
+
+  const checkConcentration = () => {
+    const now = {};
+    Object.keys(S().effects).filter((k) => effectsOf(k).some((f) => f.n === 'Konzentration')).forEach((k) => {
+      const tok = getObj('graphic', k);
+      const v = tok ? num(tok.get(`bar${S().hpBar}_value`)) : null;
+      if (v === null) return;
+      now[k] = v;
+      const old = lastHp[k];
+      if (old === undefined || v >= old) return;
+      let text = `<b>${label(tok)}</b> hat ${old - v} Schaden bekommen: Rettungswurf auf Konstitution, <b>SG ${Math.min(30, Math.max(10, Math.floor((old - v) / 2)))}</b>, um die Konzentration zu halten.`;
+      if (v <= 0) {
+        putEffects(k, effectsOf(k).filter((f) => f.n !== 'Konzentration'));
+        delete now[k];
+        text = `<b>${label(tok)}</b> ist bei 0 TP: Die Konzentration endet.`;
+      }
+      whisper(text + (v > 0 ? ` [Verloren](!leiste zustandweg ${k} Konzentration)` : ''));
+      if (!isSecret(tok)) owners(tok).forEach((pid) => tell(pid, text));
+    });
+    lastHp = now;
+  };
+
+  // ---------- Heiltraenke ----------
+  const POTIONS = {
+    klein: { n: 'Heiltrank', d: 2, b: 2 },
+    gross: { n: 'Großer Heiltrank', d: 4, b: 4 },
+    ueberlegen: { n: 'Überlegener Heiltrank', d: 8, b: 8 },
+    vorzueglich: { n: 'Vorzüglicher Heiltrank', d: 10, b: 20 }
+  };
+  const POTION_ASK = `?{Welcher Heiltrank?|${Object.keys(POTIONS).map((k) => `${POTIONS[k].n} ${POTIONS[k].d}W4+${POTIONS[k].b},${k}`).join('|')}}`;
+
+  const drink = (tok, kind) => {
+    const p = POTIONS[kind];
+    const v = num(tok.get(`bar${S().hpBar}_value`));
+    const max = num(tok.get(`bar${S().hpBar}_max`));
+    if (v !== null && max > 0 && v >= max) return `<b>${label(tok)}</b> hat schon volle TP. Der Trank bleibt zu.`;
+    const dice = Array.from({ length: p.d }, () => randomInteger(4));
+    const sum = dice.reduce((a, b) => a + b, p.b);
+    const to = changeHp(tok, sum);
+    const html = `<div style="border:1px solid #7d8c92;padding:6px;background:#f7f1e3;color:#222">&#129514; <b>${label(tok)}</b> trinkt: ${p.n}<br>`
+      + `${dice.join(' + ')} + ${p.b} = <b>${sum} TP</b></div>`;
+    if (isSecret(tok)) whisper(html);
+    else sendChat(NAME, html, null, { noarchive: true });
+    return to === null ? `<b>${label(tok)}</b> hat keinen TP-Balken. Bitte die ${sum} TP selbst eintragen.` : '';
+  };
+
+  // ---------- Eigene Figuren eines Spielers ----------
+  const ownTokens = (pid) => findObjs({ _type: 'graphic', _pageid: fightPage(readOrder()) })
+    .filter((t) => t.get('layer') === 'objects' && t.get('represents') && controllers(t).includes(pid));
+  const missing = (pid) => {
+    const known = readOrder().map((e) => e.id);
+    return ownTokens(pid).filter((t) => !known.includes(t.id));
+  };
+
+  // Welche Tokens sind gemeint? Angegeben, ausgewaehlt oder die einzige eigene Figur
+  const targets = (msg, id, again) => {
+    const pid = msg.playerid;
+    const gm = playerIsGM(pid);
+    const mine = (t) => t && (gm || (controllers(t).some((x) => x === pid || x === 'all') && t.get('layer') === 'objects'));
+    const pick = (id ? [getObj('graphic', id)] : (msg.selected || []).map((x) => getObj('graphic', x._id))).filter(mine);
+    if (pick.length || id) return pick;
+    if (gm) { whisper('Bitte zuerst Tokens auf der Karte auswählen.'); return []; }
+    const own = ownTokens(pid);
+    if (own.length === 1) return own;
+    tell(pid, own.length ? `Für welche Figur? ${own.map((t) => `[${label(t)}](!leiste ${again} ${t.id})`).join(' ')}`
+      : 'Ich finde hier keine Figur von dir. Wähle dein Token aus und versuch es noch einmal.');
+    return [];
+  };
+
+  // ---------- Initiative wuerfeln ----------
+  // Bonus aus dem Charakterbogen (2014 und 2024). null = nicht gefunden, dann wird nachgefragt.
+  const initBonus = async (tok) => {
+    const key = roleKey(tok);
+    if (S().inits[key] !== undefined) return { b: S().inits[key], style: '' };
+    const id = tok.get('represents');
+    if (!id) return null;
+    const read = async (name) => {
+      try {
+        if (typeof getSheetItem === 'function') return await getSheetItem(id, name);
+        const at = findObjs({ _type: 'attribute', _characterid: id }).find((x) => x.get('name') === name);
+        return at ? at.get('current') : undefined;
+      } catch (e) { return undefined; }
+    };
+    let names = [];
+    try { names = JSON.stringify(Campaign().computedSummary || '').match(/\w*initiative_?(?:bonus|mod|modifier)?\b/gi) || []; } catch (e) { /* alter Sandkasten */ }
+    for (const name of [...new Set(['initiative_bonus', ...names])]) {
+      const raw = String(await read(name)).trim();
+      if (/^[+-]?\d+(\.\d+)?$/.test(raw)) return { b: Math.floor(Number(raw)), style: String(await read('initiative_style')) };
+    }
+    return null;
+  };
+
+  const rollInitiative = async (toks, mode, pid) => {
+    const gm = playerIsGM(pid);
+    const done = [];
+    const shared = {};
+    for (const tok of toks) {
+      const kin = S().shareInit && !controllers(tok).length ? JSON.stringify([tok.get('represents'), tok.get('name')]) : tok.id;
+      if (shared[kin] === undefined) {
+        const info = await initBonus(tok);
+        if (!info) {
+          shared[kin] = null;
+          const text = `Der Initiativebonus von <b>${label(tok)}</b> steht nicht lesbar im Bogen. [Bonus eingeben](!leiste initbonus ${tok.id} ?{Initiativebonus|0} ${mode})`;
+          if (gm) whisper(text);
+          else tell(pid, text);
+        } else {
+          let how = mode;
+          if (how === 'normal' && /kh1/i.test(info.style)) how = 'vorteil';
+          if (how === 'normal' && /kl1/i.test(info.style)) how = 'nachteil';
+          const dice = Array.from({ length: how === 'normal' ? 1 : 2 }, () => randomInteger(20));
+          const d = how === 'nachteil' ? Math.min(...dice) : Math.max(...dice);
+          shared[kin] = { pr: d + info.b, text: `${dice.length > 1 ? `[${dice.join(', ')}] ` : ''}${d} ${info.b < 0 ? '-' : '+'} ${Math.abs(info.b)}`.replace(/[[\]]/g, '') };
+        }
+      }
+      if (shared[kin]) done.push({ tok, res: shared[kin] });
+    }
+    if (!done.length) return;
+    const o = readOrder();
+    const had = o.length > 0;
+    done.forEach(({ tok, res }) => {
+      setValue(o, tok.id, String(Math.abs(res.pr)));
+      o.find((e) => e.id === tok.id).pr = res.pr;
+    });
+    saveOrder(sorted(o, had));
+    const line = ({ tok, res }) => `<b>${label(tok)}</b>: Initiative <b>${res.pr}</b> (${res.text})`;
+    const open = done.filter((x) => !isSecret(x.tok));
+    const secret = done.filter((x) => isSecret(x.tok));
+    if (open.length) sendChat(NAME, open.map(line).join('<br>'), null, { noarchive: true });
+    if (secret.length) whisper(secret.map(line).join('<br>'));
+    safeDraw();
+  };
+  const roll = (toks, mode, pid) => {
+    if (toks.length) rollInitiative(toks, mode, pid).catch((e) => { log(`${NAME}: ${e.stack || e}`); whisper(`Fehler beim Würfeln: ${esc(e.message || e)}`); });
+  };
+  const MODES = ['normal', 'vorteil', 'nachteil'];
+  const MODE_ASK = '?{Wurf|Normal,normal|Vorteil,vorteil|Nachteil,nachteil}';
+
+  // SL startet: gewaehlte Gegner wuerfeln, Spieler bekommen einen Knopf
+  const callAll = (msg) => {
+    S().call = true;
+    const known = readOrder().map((e) => e.id);
+    const foes = (msg.selected || []).map((x) => getObj('graphic', x._id)).filter((t) => t && !owners(t).length && !known.includes(t.id));
+    roll(foes, 'normal', msg.playerid);
+    const asked = findObjs({ _type: 'player' }).filter((p) => p.get('_online') && !playerIsGM(p.id) && missing(p.id).length);
+    asked.forEach((p) => tell(p.id, `<b>Würfelt Initiative!</b><br>[Normal](!leiste initiative normal) [Vorteil](!leiste initiative vorteil) [Nachteil](!leiste initiative nachteil)`));
+    whisper(`${foes.length ? `${foes.length} Gegner würfeln.` : 'Keine Gegner ausgewählt.'} ${asked.length ? `Aufgefordert: ${asked.map((p) => esc(p.get('_displayname'))).join(', ')}.` : 'Kein Spieler muss noch würfeln.'} Sind alle da: [Kampf starten](!leiste start)`);
+  };
+
+  const makeButtons = (pid) => {
+    const want = { 'Leiste-Heiltrank': `!leiste trank ${POTION_ASK}`, 'Leiste-Initiative': `!leiste initiative ${MODE_ASK}` };
+    Object.keys(want).forEach((name) => {
+      const old = findObjs({ _type: 'macro', name })[0];
+      if (old) old.set({ action: want[name], visibleto: 'all', istokenaction: true });
+      else createObj('macro', { playerid: pid, _playerid: pid, name, action: want[name], visibleto: 'all', istokenaction: true });
+    });
+    whisper('Fertig. Wer ein Token auswählt, sieht jetzt oben die Knöpfe <b>Leiste-Heiltrank</b> und <b>Leiste-Initiative</b>.');
+  };
+
+  const safeDraw = () => {
+    try { trackRound(); checkConcentration(); bringReinforcements(); moveCamera(); draw(); drawGmRow(); updateRing(); updateTimer(); syncOverlay(); } catch (e) { log(`${NAME}: ${e.stack || e}`); }
+  };
+
+  // ---------- Befehle ----------
+  const next = () => {
+    const o = readOrder();
+    if (o.length < 2) return;
+    rotate(o, true);
+    Campaign().set('turnorder', JSON.stringify(o));
+  };
+
+  // Umsortieren und Werte aendern sind kein Zugwechsel und zaehlen keine Runde
+  const saveOrder = (o) => {
+    Campaign().set('turnorder', JSON.stringify(o));
+    lastKeys = o.map(keyOf);
+  };
+
+  const back = () => {
+    const o = readOrder();
+    if (o.length < 2) return;
+    rotate(o, false);
+    goingBack = true;
+    Campaign().set('turnorder', JSON.stringify(o));
+  };
+
+  // Hoch nach niedrig. keepTurn: wer gerade am Zug ist, bleibt am Zug.
+  const sorted = (o, keepTurn) => {
+    const first = o[0];
+    const all = o.filter((e) => !atEnd(e)).sort((a, b) => num(b.pr) - num(a.pr)).concat(o.filter(atEnd));
+    const i = keepTurn ? Math.max(0, all.indexOf(first)) : 0;
+    return all.slice(i).concat(all.slice(0, i));
+  };
+
+  // Schluessel eines Eintrags fuer die Knoepfe im Chat
+  const keyOf = (e) => (e.id && e.id !== '-1' ? e.id
+    : `c:${encodeURIComponent(e.custom || '').replace(/[!'()*~]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}`);
+
+  // text: "17" setzt den Wert, "+2" oder "-2" veraendert einen vorhandenen
+  const setValue = (o, key, text) => {
+    const m = /^([+-]?)(\d+(?:[.,]\d+)?)$/.exec(text || '');
+    if (!m) return false;
+    const v = num(m[2]) * (m[1] === '-' ? -1 : 1);
+    const e = o.find((x) => keyOf(x) === key);
+    if (e) {
+      e.pr = m[1] ? (num(e.pr) || 0) + v : v;
+      return true;
+    }
+    const tok = getObj('graphic', key);
+    if (!tok) return false;
+    o.push({ id: tok.id, pr: v, custom: '', _pageid: tok.get('_pageid') || tok.get('pageid') });
+    return true;
+  };
+
+  const nameOf = (e) => {
+    const tok = e.id && e.id !== '-1' ? getObj('graphic', e.id) : null;
+    return (tok ? tok.get('name') : e.custom) || 'Ohne Namen';
+  };
+
+  const showList = () => {
+    const o = readOrder();
+    if (!o.length) { whisper('Die Zugreihenfolge ist leer.'); return; }
+    const rows = o.map((e, i) => {
+      const k = keyOf(e);
+      const plain = nameOf(e).replace(/[^\p{L}\p{N} ._-]/gu, ' ').trim() || 'Eintrag';
+      const old = num(e.pr) === null ? 10 : num(e.pr);
+      const tok = tokenOf(e);
+      return `${i ? '' : '&#9654; '}<b>${esc(nameOf(e))}</b> [${old}](!leiste wert ${k} ?{Neuer Wert für ${plain} - auch +2 oder -2|${old}}) [&#10005;](!leiste weg ${k})${tok ? `<br>&nbsp;&nbsp;TP ${hpText(tok) || '?'} [Schaden](!leiste schaden ${k} ?{Schaden für ${plain}|5}) [Heilen](!leiste heilen ${k} ?{Heilung für ${plain}|5}) ${esc(effectsOf(k).map((f) => `${f.n}${f.l ? ` ${f.l}` : ''}`).join(', '))}` : ''}`;
+    });
+    whisper(`<div style="border:1px solid #7d8c92;padding:6px;background:#f7f1e3;color:#222"><b>Werte ändern</b> (auf die Zahl klicken)<br>${rows.join('<br>')}</div>`);
+  };
+
+  const box = (html) => whisper(`<div style="border:1px solid #7d8c92;padding:6px;background:#f7f1e3;color:#222">${html}</div>`);
+  const CONDITIONS = ['Vergiftet', 'Betäubt', 'Blind', 'Taub', 'Bezaubert', 'Verängstigt', 'Festgesetzt', 'Gelähmt', 'Versteinert', 'Liegend',
+    'Unsichtbar', 'Gepackt', 'Bewusstlos', 'Kampfunfähig', 'Erschöpft', 'Konzentration', 'Brennend', 'Verflucht', 'Gesegnet'];
+
+  const showEffects = () => {
+    const rows = Object.keys(S().effects).map((key) => {
+      const tok = getObj('graphic', key);
+      if (!tok) { delete S().effects[key]; return ''; }
+      return `<b>${esc(tok.get('name') || 'Token')}</b>: ${effectsOf(key).map((f) => `${esc(f.n)}${f.l ? ` ${f.l}` : ''} [&#10005;](!leiste zustandweg ${key} ${f.n})`).join(', ')}`;
+    }).filter(Boolean);
+    box(rows.length ? `<b>Zustände</b><br>${rows.join('<br>')}<br>[Alle löschen](!leiste zustandweg alle)` : 'Gerade hat niemand einen Zustand.');
+  };
+
+  const yes = (v) => (v ? 'ja' : 'nein');
+  const showExtras = () => box([
+    '<b>Extras</b><br>',
+    `[Verletzungen zeigen: ${yes(S().hurt)}](!leiste verletzt)<br>`,
+    `[Besiegte überspringen: ${yes(S().skip)}](!leiste besiegte)<br>`,
+    `[Zustände und Verletzungen der Gegner sehen: ${S().foeSecret ? 'nur SL' : 'alle'}](!leiste gegnerinfo)<br>`,
+    `[Gleiche Gegner würfeln gemeinsam: ${yes(S().shareInit)}](!leiste gemeinsam)<br>`,
+    `[Spieler dürfen Markierungen setzen: ${yes(S().playerPins)}](!leiste spielerpins)<br>`,
+    '[Initiativebonus für gewählte Tokens festlegen](!leiste initbonus auswahl ?{Initiativebonus|0})<br>',
+    `[TP-Balken: ${S().hpBar}](!leiste tpbalken ?{Welcher Token-Balken zeigt die TP|3|1|2})<br>`,
+    `[Gleiche Gegner zusammenfassen: ${yes(S().group)}](!leiste gruppen)<br>`,
+    `[Ansage als Nächstes dran: ${yes(S().soon)}](!leiste ansage)<br>`,
+    `[Zug-Timer: ${S().turnTime ? `${S().turnTime} s` : 'aus'}](!leiste timer ?{Sekunden pro Zug, 0 = aus|90})`
+  ].join(''));
+
+  const showMarkers = () => {
+    const g = S().gallery;
+    if (!g.length) { whisper('Noch keine Marker gespeichert. Zieh Marker-Bilder auf die Karte, wähle sie aus und klicke auf „Gewählte Bilder speichern“.'); return; }
+    const line = (x, i) => {
+      const pic = isFilm(x.src) ? '' : `<img src="${x.src}" width="50" height="50"> `;
+      const tick = (on) => (on ? '&#10003; ' : '');
+      return `${pic}<b>${i + 1}${x.name ? ` ${esc(x.name)}` : ''}</b> `
+        + `[${tick(S().markers.spieler === x.src)}Spieler](!leiste marker ${i + 1} spieler) `
+        + `[${tick(S().markers.npc === x.src)}NPC](!leiste marker ${i + 1} npc) `
+        + `[${tick(S().marker === x.src && !S().markers.spieler && !S().markers.npc)}Alle](!leiste marker ${i + 1} alle)`;
+    };
+    whisper(`<b>Marker wählen</b><br>${g.map(line).join('<br>')}`);
+  };
+
+  // Marker fuer eine Rolle oder fuer alle setzen
+  const ROLES = { spieler: 'spieler', npc: 'npc' };
+  const useMarker = (src, role) => {
+    if (role) S().markers[role] = src;
+    else {
+      S().marker = src;
+      S().markers = { spieler: '', npc: '' };
+    }
+    S().effect = true;
+  };
+
+  const mayAdvance = (pid) => {
+    if (playerIsGM(pid)) return true;
+    const e = readOrder()[0];
+    const tok = e && e.id !== '-1' ? getObj('graphic', e.id) : null;
+    if (!tok) return false;
+    const ctl = controllers(tok);
+    return ctl.includes(pid) || ctl.includes('all');
+  };
+
+  // Hauptmenue: nur, was man im Kampf braucht. Alles andere liegt in den Untermenues.
+  const menu = () => box([
+    `<b>Kampf</b>${S().on ? '' : ' (Leiste ist ausgeschaltet)'}<br>`,
+    '[Initiative für alle](!leiste aufruf) [Kampf starten](!leiste start)<br>',
+    '[&#9664; Zurück](!leiste zurueck) [Weiter &#9654;](!leiste weiter)<br>',
+    `[&#129514; Heiltrank](!leiste trank ${POTION_ASK}) `,
+    `[Zustand geben](!leiste zustand ?{Zustand|${CONDITIONS.join('|')}} ?{Runden, 0 = bis auf Weiteres|3})<br>`,
+    '[Werte, Schaden, Heilung](!leiste liste) [&#128214; Notiz](!leiste notiz ?{Notiz für das SL-Journal})<br>',
+    '<b>Mehr</b><br>',
+    '[Kampf verwalten](!leiste verwalten) [Marker](!leiste markermenue) [Leiste](!leiste leistenmenue) [Extras](!leiste extras)'
+  ].join(''));
+
+  const menuFight = () => box([
+    '<b>Kampf verwalten</b><br>',
+    '[Hoch &rarr; niedrig sortieren](!leiste sortieren)<br>',
+    `Runde <b>${S().round}</b> [-1](!leiste runde -1) [+1](!leiste runde +1) [Ändern](!leiste runde ?{Runde|${S().round}})<br>`,
+    '[Gewählte Tokens: Wert setzen](!leiste ini ?{Initiative - auch +2 oder -2|10}) ',
+    '[Eigener Eintrag](!leiste eintrag ?{Initiative|20} ?{Name|Hortaktion})<br>',
+    '[Zustände ansehen](!leiste zustaende) ',
+    '[Gewählte als Verstärkung](!leiste verstaerkung ?{Taucht auf in Runde, 0 = nicht mehr geplant|3}) ',
+    '<br>[Leiste leeren](!leiste leeren ?{Reihenfolge wirklich leeren?|Nein,nein|Ja,ja})'
+  ].join(''));
+
+  const menuMarker = () => box([
+    '<b>Marker am Token</b><br>',
+    '[Gewähltes Bild = Spieler](!leiste marker spieler ?{Art des Markers|Ring,1|Licht mit langen Strahlen,1.34}) [Gewähltes Bild = NPC](!leiste marker npc ?{Art des Markers|Ring,1|Licht mit langen Strahlen,1.34})<br>',
+    '[Marker wählen](!leiste markerliste) [Gewählte Bilder speichern](!leiste marker speichern ?{Art des Markers|Ring,1|Licht mit langen Strahlen,1.34}) ',
+    '[Gewählte Tokens gelten als](!leiste rolle ?{Marker für diese Tokens|Automatisch,auto|Spieler,spieler|NPC,npc}) ',
+    `[Standbilder drehen: ${S().spin ? 'ja' : 'nein'}](!leiste drehen) `,
+    '[Größe](!leiste markergroesse ?{Größe im Verhältnis zum Token|1.5}) ',
+    `[Marker ${S().effect ? 'aus' : 'an'}](!leiste effekt)<br>`
+  ].join(''));
+
+  const menuBar = () => box([
+    `<b>Leiste</b> (Größe ${S().scale}, Ebene ${S().layer})<br>`,
+    '[Knöpfe für Spieler ohne Browser-Skript anlegen](!leiste knoepfe)<br>',
+    `[Auch ohne Kampf zeigen: ${yes(S().always)}](!leiste immer)<br>`,
+    `[Folgt dem Zug: ${S().follow ? 'ja' : 'nein'}](!leiste folgen) `,
+    `[Kamera schwenkt mit: ${S().camera ? 'ja' : 'nein'}](!leiste kamera)<br>`,
+    '[Größe](!leiste groesse ?{Größe|1.6}) ',
+    '[Zum gewählten Token](!leiste hier) ',
+    '[Oben Mitte](!leiste oben) ',
+    '[Bild zuweisen](!leiste bild &#64;{target|Kreatur|token_id} &#64;{target|Bildquelle|token_id}) ',
+    `[Bilder: ${S().source === 'avatar' ? 'Avatar' : 'Token'}](!leiste quelle)<br>`,
+    `[Verdeckte Gegner für SL: ${S().gmRow ? 'ja' : 'nein'}](!leiste verdeckt) `,
+    `[Leiste auf der Karte ${S().bar ? 'aus' : 'an'}](!leiste karte) `,
+    `[Alles ${S().on ? 'ausschalten' : 'einschalten'}](!leiste ${S().on ? 'aus' : 'an'}) `,
+    '[Neu zeichnen](!leiste neu) ',
+    '[Ebene](!leiste ebene ?{Ebene|foreground|objects})'
+  ].join(''));
+
+  // ---------- Kampagnen-Journal ----------
+  // Zwei Buecher: 'gr' (Gruppe, alle lesen und schreiben) und 'sl' (nur Spielleitung).
+  // Gespeichert wird im Spiel, zusaetzlich als Handout, damit es auch ohne Browser-Skript lesbar ist.
+  // Einfache Formatierung: # Ueberschrift, - Liste, **fett**, *kursiv*, {rot|Text}, [Text](https://...)
+  const INK = { rot: '#b3261e', blau: '#1f5fae', gruen: '#1f7a3d', gold: '#9a6b00', lila: '#7a3fa0' };
+  const inline = (text) => {
+    const m = /\*\*(.+?)\*\*|\*([^*]+?)\*|\{(rot|blau|gruen|gold|lila)\|([^{}]+)\}|\[([^\]]+)\]\((https?:\/\/[^\s()<>"']+)\)/.exec(text);
+    if (!m) return text ? [text] : [];
+    const node = m[1] ? { t: 'b', c: inline(m[1]) } : m[2] ? { t: 'i', c: inline(m[2]) }
+      : m[3] ? { t: 'color', v: INK[m[3]], c: inline(m[4]) } : { t: 'a', v: m[6], c: [m[5]] };
+    return (m.index ? [text.slice(0, m.index)] : []).concat(node, inline(text.slice(m.index + m[0].length)));
+  };
+  const blocks = (text) => {
+    const out = [];
+    String(text).split('\n').forEach((line) => {
+      const li = /^\s*[-•]\s+(.*)$/.exec(line);
+      const h = /^#+\s+(.*)$/.exec(line);
+      if (li) {
+        const last = out[out.length - 1];
+        const ul = last && last.t === 'ul' ? last : null;
+        if (ul) ul.c.push({ t: 'li', c: inline(li[1]) });
+        else out.push({ t: 'ul', c: [{ t: 'li', c: inline(li[1]) }] });
+      } else if (h) out.push({ t: 'h4', c: inline(h[1]) });
+      else if (line.trim()) out.push({ t: 'p', c: inline(line) });
+    });
+    return out;
+  };
+
+  const toHtml = (nodes) => nodes.map((n) => {
+    if (typeof n === 'string') return esc(n);
+    const c = toHtml(n.c);
+    if (n.t === 'a') return `<a href="${esc(n.v)}">${c}</a>`;
+    if (n.t === 'color') return `<span style="color:${n.v}">${c}</span>`;
+    return `<${n.t}>${c}</${n.t}>`;
+  }).join('');
+
+  const J = () => S().journal;
+  const BOOKS = { gr: 'Kampagnen-Journal', sl: 'SL-Journal' };
+  const mayRead = (pid, k) => k === 'gr' || (k === 'sl' && playerIsGM(pid));
+  // Was die Spielleitung teilt, koennen Spieler lesen und als Quest abhaken, aber nicht umschreiben
+  const mayWrite = (pid, e) => mayRead(pid, e.k) && (!e.gm || playerIsGM(pid));
+  const journalRev = (gm) => J().list.reduce((a, e) => (gm || e.k === 'gr' ? Math.max(a, e.r) : a), 0);
+  const titleOf = (e) => e.h || String(e.x).replace(/[#*{}[\]|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) || 'Notiz';
+  const readers = {};       // wer das Journal gerade geladen hat
+  const locks = {};         // Eintrag -> wer ihn gerade bearbeitet
+  const parts = {};         // unvollstaendig empfangene Texte
+  const LOCK_MS = 300000;
+  let bookTimer = null;
+
+  const pack = (o) => encodeURIComponent(JSON.stringify(o)).replace(/[!'()*~]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  let packNo = 0;
+  const sendJournal = (pid, o) => {
+    const data = pack(o).match(/.{1,6000}/g);
+    packNo += 1;
+    data.forEach((x, i) => tell(pid, `INIJRN1:${packNo}:${i + 1}:${data.length}:${x}:`));
+  };
+  const lockInfo = (e) => {
+    const l = locks[e.i];
+    return l && Date.now() - l.t < LOCK_MS ? { pid: l.pid, n: l.n } : null;
+  };
+  const forClient = (e, pid) => {
+    const l = lockInfo(e);
+    return { i: e.i, k: e.k, d: e.d, t: e.t, u: e.u, a: e.a, b: e.b, m: e.m, h: e.h, x: e.x, q: e.q, gm: e.gm, s: playerIsGM(pid) ? e.s : undefined, pin: Boolean(e.pin), own: e.p === pid || playerIsGM(pid), lock: l && l.pid !== pid ? l.n : undefined };
+  };
+  const shareEntry = (e, gone) => Object.keys(readers).forEach((pid) => {
+    if (!onlinePlayer(pid) || !S().clients[pid]) { delete readers[pid]; return; }
+    if (mayRead(pid, e.k)) sendJournal(pid, gone ? { del: e.i } : { set: [forClient(e, pid)] });
+  });
+
+  const dayText = (d) => d.split('-').reverse().join('.');
+  const QUEST = { offen: 'offen', erledigt: 'erledigt', gescheitert: 'gescheitert' };
+  const entryHtml = (e) => `<h3>${esc(titleOf(e))}</h3><p><em>${e.q ? `Quest, ${e.q}. ` : ''}${e.gm && e.k === 'gr' ? 'Von der Spielleitung' : esc(e.a)}${e.m ? `, ${esc(e.m)}` : ''}</em></p>${toHtml(blocks(e.x))}`;
+  const bookOf = (k) => {
+    let h = J().books[k] ? getObj('handout', J().books[k]) : null;
+    if (!h) h = createObj('handout', { name: BOOKS[k], inplayerjournals: k === 'gr' ? 'all' : '', archived: false });
+    if (h) J().books[k] = h.id;
+    return h;
+  };
+  const writeBooks = () => {
+    clearTimeout(bookTimer);
+    bookTimer = setTimeout(() => {
+      try {
+        Object.keys(BOOKS).forEach((k) => {
+          const list = J().list.filter((e) => e.k === k);
+          if (!list.length && !J().books[k]) return;
+          const h = bookOf(k);
+          if (!h) return;
+          const days = [...new Set(list.map((e) => e.d))].sort().reverse();
+          const quests = list.filter((e) => e.q).sort((x, y) => (x.q === 'offen' ? 0 : 1) - (y.q === 'offen' ? 0 : 1));
+          const html = (quests.length ? `<h2>Quests</h2>${quests.map(entryHtml).join('')}` : '')
+            + (days.map((d) => [d, list.filter((e) => e.d === d && !e.q)]).filter((x) => x[1].length)
+              .map(([d, es]) => `<h2>Sitzung vom ${dayText(d)}</h2>${es.map(entryHtml).join('')}`).join('') || (quests.length ? '' : '<p>Noch keine Einträge.</p>'));
+          h.set(k === 'sl' ? 'gmnotes' : 'notes', html);
+        });
+      } catch (e) { log(`${NAME}: ${e.stack || e}`); }
+    }, 1500);
+  };
+
+  const pinLook = (e) => ({ title: titleOf(e), notes: toHtml(blocks(e.x)), subLink: titleOf(e) });
+  const setPin = (e, at, msg) => {
+    if (!playerIsGM(msg.playerid) && !S().playerPins) return 'Markierungen setzt in diesem Spiel nur die Spielleitung.';
+    let to = null;
+    if (at === 'token') {
+      const tok = (msg.selected || []).map((x) => getObj('graphic', x._id)).filter(Boolean)[0];
+      if (tok && (playerIsGM(msg.playerid) || controllers(tok).includes(msg.playerid))) to = { page: pageOf(tok), x: tok.get('left'), y: tok.get('top') };
+      if (!to) return 'Der Eintrag ist gespeichert, aber ohne Markierung: Bitte ein Token auswählen und beim Eintrag auf „Markierung setzen“ klicken.';
+    } else {
+      const pg = at && getObj('page', String(at.page));
+      if (!pg || !Number.isFinite(at.x) || !Number.isFinite(at.y)) return 'Die Stelle für die Markierung war nicht lesbar.';
+      to = { page: pg.id, x: Math.round(Math.min(Math.max(at.x, 0), pg.get('width') * 70)), y: Math.round(Math.min(Math.max(at.y, 0), pg.get('height') * 70)) };
+    }
+    dropPin(e);
+    const book = bookOf(e.k);
+    let pin = null;
+    try {
+      pin = createObj('pin', Object.assign({
+        pageid: to.page, x: to.x, y: to.y, visibleTo: e.k === 'gr' ? 'all' : '', tooltipVisibleTo: 'all', tooltipTitleVisibleTo: 'all', notesVisibleTo: 'all', nameplateVisibleTo: 'all',
+        customizationType: 'icon', icon: e.q ? 'base-exclamation' : e.k === 'gr' ? 'base-scrollOpen' : 'base-lock', bgColor: colorOf(e.p) || '#242424', shape: 'teardrop', scale: 1,
+        link: book ? book.id : '', linkType: book ? 'handout' : '', subLinkType: e.k === 'gr' ? 'headerPlayer' : 'headerGM', notesDesynced: true
+      }, pinLook(e)));
+    } catch (err) { log(`${NAME}: ${err}`); }
+    if (!pin) return 'Roll20 hat die Markierung nicht angenommen. Dafür braucht das Spiel die neue Kartenansicht.';
+    e.pin = { id: pin.id, page: to.page, x: to.x, y: to.y };
+    return '';
+  };
+  const dropPin = (e) => {
+    const pin = e.pin && getObj('pin', e.pin.id);
+    if (pin) pin.remove();
+    delete e.pin;
+  };
+
+  const touch = (e) => {
+    J().rev += 1;
+    e.r = J().rev;
+    shareEntry(e);
+    writeBooks();
+  };
+  const addEntry = (msg, o) => {
+    const gm = playerIsGM(msg.playerid);
+    const k = gm && o.k === 'sl' ? 'sl' : 'gr';
+    const pl = getObj('player', msg.playerid);
+    const now = Date.now();
+    // Wer nach Mitternacht weiterspielt, bleibt in derselben Sitzung
+    const last = J().list[J().list.length - 1];
+    const today = /^\d{4}-\d\d-\d\d$/.test(o.d) ? o.d : new Date().toISOString().slice(0, 10);
+    const pg = getObj('page', String(o.page || Campaign().get('playerpageid')));
+    J().n += 1;
+    const e = {
+      i: J().n, k, d: last && now - last.t < 21600000 ? last.d : today, t: now, a: String((pl && pl.get('_displayname')) || 'Unbekannt').slice(0, 40), p: msg.playerid,
+      q: QUEST[o.q] || '', gm: gm || undefined,
+      m: k === 'sl' && pg ? String(pg.get('name') || '').slice(0, 60) : '', h: String(o.h || '').trim().slice(0, 80), x: String(o.x || '').slice(0, 6000)
+    };
+    if (!e.x.trim() && !e.h) return;
+    J().list.push(e);
+    const from = gm && k === 'gr' && o.from ? J().list.find((x) => x.i === o.from && x.k === 'sl') : null;
+    if (from) { from.s = true; touch(from); }      // im SL-Journal als geteilt vermerken
+    const note = o.pin ? setPin(e, o.pin, msg) : '';
+    touch(e);
+    if (note) tell(msg.playerid, note);
+  };
+  const changeEntry = (msg, o) => {
+    const e = J().list.find((x) => x.i === o.i);
+    if (!e || !mayWrite(msg.playerid, e)) return;
+    const l = lockInfo(e);
+    if (l && l.pid !== msg.playerid) { tell(msg.playerid, `${esc(l.n)} bearbeitet diesen Eintrag gerade. Deine Änderung wurde nicht gespeichert.`); return; }
+    e.h = String(o.h || '').trim().slice(0, 80);
+    e.x = String(o.x || '').slice(0, 6000);
+    if (o.q !== undefined) e.q = QUEST[o.q] || '';
+    e.u = Date.now();
+    const pl = getObj('player', msg.playerid);
+    e.b = e.p === msg.playerid ? '' : String((pl && pl.get('_displayname')) || '').slice(0, 40);
+    delete locks[e.i];
+    const pin = e.pin && getObj('pin', e.pin.id);
+    if (pin) pin.set(pinLook(e));
+    touch(e);
+  };
+
+  const onJournal = (msg, a, args) => {
+    const pid = msg.playerid;
+    if (a === 'teil') {                           // langer Text in Stuecken: Kennung, Nummer, Anzahl, Inhalt
+      const [id, nr, total, data] = args;
+      const n = Number(nr);
+      const all = Number(total);
+      if (!/^\w{1,12}$/.test(id) || !(all >= 1 && all <= 40) || !(n >= 1 && n <= all) || !data) return;
+      if (!parts[pid] || parts[pid].id !== id) parts[pid] = { id, got: [] };
+      parts[pid].got[n - 1] = data;
+      if (parts[pid].got.filter(Boolean).length < all) return;
+      const text = parts[pid].got.join('');
+      delete parts[pid];
+      const o = JSON.parse(decodeURIComponent(text));
+      if (o.i) changeEntry(msg, o);
+      else addEntry(msg, o);
+      return;
+    }
+    if (a === 'lade') {
+      readers[pid] = true;
+      sendJournal(pid, { all: 1, set: J().list.filter((e) => mayRead(pid, e.k)).map((e) => forClient(e, pid)) });
+      return;
+    }
+    const e = J().list.find((x) => x.i === Number(args[0]));
+    if (!e || !mayRead(pid, e.k)) return;
+    if (a === 'sperre') {
+      if (!mayWrite(pid, e)) return;
+      const l = lockInfo(e);
+      if (l && l.pid !== pid) { sendJournal(pid, { busy: e.i, n: l.n }); return; }
+      const pl = getObj('player', pid);
+      locks[e.i] = { pid, t: Date.now(), n: String((pl && pl.get('_displayname')) || 'Jemand') };
+      sendJournal(pid, { edit: e.i });
+      shareEntry(e);
+    } else if (a === 'frei') {
+      if (locks[e.i] && locks[e.i].pid === pid) { delete locks[e.i]; shareEntry(e); }
+    } else if (a === 'weg') {
+      if (e.p !== pid && !playerIsGM(pid)) { tell(pid, 'Löschen kann einen Eintrag nur, wer ihn geschrieben hat, oder die Spielleitung.'); return; }
+      dropPin(e);
+      J().list = J().list.filter((x) => x !== e);
+      J().rev += 1;
+      shareEntry(e, true);
+      writeBooks();
+    } else if (a === 'pin') {
+      const note = setPin(e, args[1] === 'token' ? 'token' : { page: args[1], x: Number(args[2]), y: Number(args[3]) }, msg);
+      if (note) tell(pid, note);
+      touch(e);
+    } else if (a === 'quest') {
+      if (args[1] !== 'keine' && !QUEST[args[1]]) return;
+      e.q = QUEST[args[1]] || '';
+      const pin = e.pin && getObj('pin', e.pin.id);
+      if (pin) pin.set({ icon: e.q ? 'base-exclamation' : e.k === 'gr' ? 'base-scrollOpen' : 'base-lock' });
+      touch(e);
+    } else if (a === 'pinweg') {
+      if (!playerIsGM(pid) && e.p !== pid) return;
+      dropPin(e);
+      touch(e);
+    } else if (a === 'zeige' && e.pin) {
+      sendPing(e.pin.x, e.pin.y, e.pin.page, pid, true, pid);
+    }
+  };
+
+  // Leuchtspur eines Pointers an alle anderen mit Browser-Skript weiterreichen (nur Zahlen, nichts wird gespeichert)
+  const spurAt = {};
+  const relayTrail = (pid, page, data) => {
+    if (!/^[\w-]{5,40}$/.test(page) || !/^n?(-?\d{1,6},-?\d{1,6},-?\d{1,6};){1,24}$/.test(data)) return;
+    if (Date.now() - (spurAt[pid] || 0) < 100) return;
+    spurAt[pid] = Date.now();
+    const color = (colorOf(pid) || '#e02b2b').slice(1);
+    Object.keys(S().clients).filter((x) => x !== pid)
+      .forEach((x) => tell(x, `INISPUR1:${pid.replace(/\W/g, '').slice(-8)}:${color}:${page}:${data}:`));
+  };
+
+  const onChat = (msg) => {
+    if (msg.type !== 'api' || !/^!(leiste|interface)(\s|$)/i.test(msg.content)) return;
+    const [, cmdRaw = '', a = '', b = ''] = msg.content.trim().split(/\s+/);
+    const cmd = cmdRaw.toLowerCase();
+    if (cmd === 'weiter') {
+      if (mayAdvance(msg.playerid)) { next(); safeDraw(); }
+      return;
+    }
+    if (cmd === 'verbinden') {
+      const known = S().clients[msg.playerid];
+      S().clients[msg.playerid] = true;
+      if (!known || a !== 'still') {
+        sendTo(msg.playerid);
+        syncOverlay(msg.playerid);
+      }
+      return;
+    }
+    if (cmd === 'trank') {
+      if (!POTIONS[a]) {
+        tell(msg.playerid, `Welcher Heiltrank? ${Object.keys(POTIONS).map((k) => `[${POTIONS[k].n}](!leiste trank ${k}${b ? ` ${b}` : ''})`).join(' ')}`);
+        return;
+      }
+      targets(msg, b, `trank ${a}`).forEach((t) => {
+        const note = drink(t, a);
+        if (note && playerIsGM(msg.playerid)) whisper(note);
+        else if (note) tell(msg.playerid, note);
+      });
+      safeDraw();
+      return;
+    }
+    if (cmd === 'initiative') {
+      const mode = MODES.includes(a) ? a : 'normal';
+      const known = readOrder().map((e) => e.id);
+      const toks = targets(msg, b, `initiative ${mode}`);
+      const fresh = toks.filter((t) => playerIsGM(msg.playerid) || !known.includes(t.id));
+      if (toks.length && !fresh.length) { tell(msg.playerid, 'Deine Figur steht schon in der Leiste. Ändern kann den Wert nur die Spielleitung.'); return; }
+      roll(fresh, mode, msg.playerid);
+      return;
+    }
+    if (cmd === 'initbonus') {
+      const v = /^[+-]?\d{1,2}$/.test(b) ? Number(b) : null;
+      const toks = targets(msg, a === 'auswahl' ? '' : a, 'extras');
+      if (v === null || !toks.length) { tell(msg.playerid, 'Bitte eine ganze Zahl angeben, z. B. 3 oder -1.'); return; }
+      toks.forEach((t) => { S().inits[roleKey(t)] = v; });
+      const mode = msg.content.trim().split(/\s+/)[4];
+      if (!mode) { whisper(`Initiativebonus ${v} gespeichert.`); return; }
+      const known = readOrder().map((e) => e.id);
+      roll(toks.filter((t) => playerIsGM(msg.playerid) || !known.includes(t.id)), MODES.includes(mode) ? mode : 'normal', msg.playerid);
+      return;
+    }
+    if (cmd === 'j') { onJournal(msg, a, msg.content.trim().split(/\s+/).slice(3)); syncOverlay(); return; }
+    if (cmd === 'notiz') {
+      const x = msg.content.trim().replace(/^!\w+\s+notiz\s*/i, '');
+      if (!x) { tell(msg.playerid, 'So geht es: <b>!leiste notiz Der Wirt lügt</b>'); return; }
+      addEntry(msg, { k: playerIsGM(msg.playerid) ? 'sl' : 'gr', x });
+      tell(msg.playerid, 'Notiz gespeichert.');
+      syncOverlay();
+      return;
+    }
+    if (cmd === 'spur') { relayTrail(msg.playerid, a, b); return; }
+    if (cmd === 'trennen') { delete S().clients[msg.playerid]; return; }
+    if (!playerIsGM(msg.playerid)) return;
+    const page = readModel().page;
+    switch (cmd) {
+      case 'zurück':
+      case 'zurueck': back(); break;
+      case 'sortieren': saveOrder(sorted(readOrder(), false)); break;
+      case 'start':
+        saveOrder(sorted(readOrder(), false));
+        S().round = 1;
+        S().undo = [];
+        S().call = false;
+        S().pubTurn = '';
+        if (readOrder().length) {
+          const o = readOrder();
+          skipDown(o, startKey(o), true);
+          newTurn(o);
+          announce(o);
+        }
+        break;
+      case 'runde': {
+        const m = /^([+-]?)(\d{1,4})$/.exec(a);
+        if (!m) { whisper('So geht es: <b>!leiste runde 3</b>, <b>+1</b> oder <b>-1</b>.'); return; }
+        S().round = Math.max(1, m[1] ? S().round + Number(m[1] + m[2]) : Number(m[2]));
+        break;
+      }
+      case 'zustand': {
+        const m = /^(.+?)(?:\s+(\d{1,3}))?$/.exec(msg.content.trim().split(/\s+/).slice(2).join(' '));
+        const name = m ? m[1].replace(/[^\p{L}\p{N} .-]/gu, '').trim().slice(0, 24) : '';
+        const toks = (msg.selected || []).map((x) => getObj('graphic', x._id)).filter(Boolean);
+        if (!name || !toks.length) { whisper('Bitte zuerst Tokens auswählen. Beispiel: <b>!leiste zustand Vergiftet 3</b>'); return; }
+        toks.forEach((t) => putEffects(t.id, effectsOf(t.id).filter((f) => f.n !== name).concat({ n: name, l: Number(m[2] || 0) })));
+        break;
+      }
+      case 'zustandweg': {
+        if (a === 'alle') { S().effects = {}; break; }
+        const name = msg.content.trim().split(/\s+/).slice(3).join(' ');
+        a.split(',').forEach((k) => putEffects(k, effectsOf(k).filter((f) => f.n !== name)));
+        break;
+      }
+      case 'zustaende': showEffects(); return;
+      case 'verstaerkung': {
+        const v = /^\d{1,3}$/.test(a) ? Number(a) : -1;
+        const toks = (msg.selected || []).map((x) => getObj('graphic', x._id)).filter((t) => t && t.get('layer') === 'gmlayer');
+        if (v < 0 || !toks.length) { whisper('Bitte Tokens auf der <b>SL-Ebene</b> auswählen und eine Runde angeben, z. B. <b>!leiste verstaerkung 3</b>.'); return; }
+        if (v && v <= S().round) { whisper(`Es läuft schon Runde ${S().round}. Bitte eine spätere Runde angeben.`); return; }
+        toks.forEach((t) => { if (v) S().reinf[t.id] = v; else delete S().reinf[t.id]; });
+        whisper(v ? `${toks.length} Token erscheinen zu Beginn von Runde ${v}.` : 'Verstärkung ist nicht mehr geplant.');
+        break;
+      }
+      case 'extras': showExtras(); return;
+      case 'verwalten': menuFight(); return;
+      case 'markermenue': menuMarker(); return;
+      case 'leistenmenue': menuBar(); return;
+      case 'knoepfe': makeButtons(msg.playerid); return;
+      case 'aufruf': callAll(msg); break;
+      case 'leeren':
+        if (a !== 'ja') return;
+        saveOrder([]);
+        S().call = false;
+        S().round = 1;
+        S().undo = [];
+        break;
+      case 'immer': S().always = !S().always; break;
+      case 'gegnerinfo': S().foeSecret = !S().foeSecret; break;
+      case 'spielerpins': S().playerPins = !S().playerPins; break;
+      case 'gemeinsam': S().shareInit = !S().shareInit; break;
+      case 'schaden':
+      case 'heilen': {
+        const tok = getObj('graphic', a);
+        const n = /^\d{1,4}$/.test(b) ? Number(b) : 0;
+        if (!tok || !n) { whisper('Bitte eine Zahl angeben, z. B. 7.'); return; }
+        if (changeHp(tok, cmd === 'heilen' ? n : -n) === null) { whisper(`<b>${label(tok)}</b> hat keinen TP-Balken. Der richtige Balken lässt sich unter „Extras“ einstellen.`); return; }
+        break;
+      }
+      case 'zeige': {
+        const tok = getObj('graphic', a);
+        if (tok) sendPing(tok.get('left'), tok.get('top'), pageOf(tok), msg.playerid, true, msg.playerid);
+        return;
+      }
+      case 'zustandfuer': {
+        const name = msg.content.trim().split(/\s+/).slice(4).join(' ').replace(/[^\p{L}\p{N} .-]/gu, '').trim().slice(0, 24);
+        if (!getObj('graphic', a) || !/^\d{1,3}$/.test(b) || !name) return;
+        putEffects(a, effectsOf(a).filter((f) => f.n !== name).concat({ n: name, l: Number(b) }));
+        break;
+      }
+      case 'verletzt': S().hurt = !S().hurt; break;
+      case 'besiegte': S().skip = !S().skip; break;
+      case 'gruppen': S().group = !S().group; break;
+      case 'ansage': S().soon = !S().soon; break;
+      case 'tpbalken':
+        if (!/^[123]$/.test(a)) { whisper('Bitte 1, 2 oder 3 angeben.'); return; }
+        S().hpBar = Number(a);
+        break;
+      case 'timer': {
+        const v = /^\d{1,4}$/.test(a) ? Number(a) : -1;
+        if (v !== 0 && !(v >= 5 && v <= 3600)) { whisper('Bitte Sekunden zwischen 5 und 3600 angeben, 0 = aus.'); return; }
+        S().turnTime = v;
+        newTurn(readOrder());
+        break;
+      }
+      case 'verdeckt': S().gmRow = !S().gmRow; break;
+      case 'liste': showList(); return;
+      case 'ini': {
+        const o = readOrder();
+        const had = o.length > 0;
+        const n = (msg.selected || []).filter((x) => x._type === 'graphic' && setValue(o, x._id, a)).length;
+        if (!n) { whisper('Bitte Tokens auswählen und eine Zahl angeben, z. B. <b>!leiste ini 17</b>.'); return; }
+        saveOrder(sorted(o, had));
+        break;
+      }
+      case 'wert': {
+        const o = readOrder();
+        if (!a.split(',').filter((k) => setValue(o, k, b)).length) { whisper('Das ging nicht. Bitte eine Zahl angeben, z. B. 17, +2 oder -2.'); return; }
+        saveOrder(sorted(o, true));
+        break;
+      }
+      case 'eintrag': {
+        const v = num(a);
+        const name = msg.content.trim().split(/\s+/).slice(3).join(' ').slice(0, 40);
+        if (v === null || !name) { whisper('So geht es: <b>!leiste eintrag 20 Hortaktion</b>'); return; }
+        const o = readOrder();
+        const had = o.length > 0;
+        o.push({ id: '-1', pr: v, custom: name });
+        saveOrder(sorted(o, had));
+        break;
+      }
+      case 'weg': {
+        const o = readOrder();
+        const rest = o.filter((e) => !a.split(',').includes(keyOf(e)));
+        if (rest.length === o.length) return;
+        saveOrder(rest);
+        newTurn(readOrder());
+        break;
+      }
+      case 'markerliste': showMarkers(); return;
+      case 'folgen': S().follow = !S().follow; followAt = null; break;
+      case 'kamera': S().camera = !S().camera; break;
+      case 'an': S().on = true; break;
+      case 'aus': S().on = false; break;
+      case 'karte': S().bar = !S().bar; break;
+      case 'neu': clear(); break;
+      case 'marker': {
+        if (a === 'aus') { S().marker = ''; S().markers = { spieler: '', npc: '' }; break; }
+        if (/^\d+$/.test(a)) {
+          const x = S().gallery[Number(a) - 1];
+          if (!x) { showMarkers(); return; }
+          useMarker(x.src, ROLES[b.toLowerCase()]);
+          break;
+        }
+        const role = ROLES[a.toLowerCase()];
+        const pics = (msg.selected || []).map((x) => getObj('graphic', x._id)).filter((o) => o && usable(o.get('imgsrc')));
+        if (!pics.length) { whisper('Bitte zuerst Marker-Bilder auf der Karte auswählen. Sie müssen aus deiner eigenen Bibliothek kommen.'); return; }
+        pics.forEach((o) => {
+          const src = usable(o.get('imgsrc'));
+          if (/^[12](\.\d+)?$/.test(b)) S().factors[src] = Number(b);
+          if (!S().gallery.some((x) => x.src === src)) S().gallery.push({ src, name: String(o.get('name') || '').slice(0, 30) });
+        });
+        // Ohne Rolle wird nur gespeichert, wenn schon Marker nach Rolle eingestellt sind
+        const byRole = S().markers.spieler || S().markers.npc;
+        if (role || !byRole) useMarker(usable(pics[0].get('imgsrc')), role);
+        whisper(`${role ? `Marker für ${role === 'npc' ? 'NPCs' : 'Spieler'} gesetzt.` : `${pics.length} Marker gespeichert.`} Die Bilder auf der Karte kannst du jetzt löschen, in der Bibliothek müssen sie bleiben.`);
+        showMarkers();
+        break;
+      }
+      case 'rolle': {
+        const toks = (msg.selected || []).map((x) => getObj('graphic', x._id)).filter(Boolean);
+        const role = ROLES[a.toLowerCase()];
+        if (!toks.length || (!role && a !== 'auto')) { whisper('Bitte Tokens auswählen. Beispiel: <b>!leiste rolle spieler</b>, <b>npc</b> oder <b>auto</b>.'); return; }
+        toks.forEach((t) => { if (role) S().roles[roleKey(t)] = role; else delete S().roles[roleKey(t)]; });
+        whisper(toks.map((t) => `<b>${esc(t.get('name') || 'Token')}</b>: ${markerRole(t) === 'npc' ? 'NPC' : 'Spieler'}${role ? '' : ' (automatisch)'}`).join('<br>'));
+        break;
+      }
+      case 'drehen': S().spin = !S().spin; break;
+      case 'markergroesse': {
+        const v = parseFloat(a.replace(',', '.'));
+        if (!(v >= 1 && v <= 4)) { whisper('Bitte einen Wert zwischen 1 und 4 angeben (1.5 = normal).'); return; }
+        S().markerSize = v;
+        break;
+      }
+      case 'effekt': S().effect = !S().effect; break;
+      case 'oben': delete S().pos[page]; break;
+      case 'größe':
+      case 'groesse': {
+        const v = parseFloat(a.replace(',', '.'));
+        if (!(v >= 0.3 && v <= 5)) { whisper('Bitte eine Größe zwischen 0.3 und 5 angeben.'); return; }
+        S().scale = v;
+        break;
+      }
+      case 'hier': {
+        const sel = (msg.selected || [])[0];
+        const o = sel && getObj(sel._type, sel._id);
+        if (!o || o.get('left') === undefined) { whisper('Bitte zuerst ein Token auswählen.'); return; }
+        S().pos[o.get('_pageid') || o.get('pageid')] = { x: o.get('left'), y: o.get('top') };
+        break;
+      }
+      case 'ebene':
+        if (!LAYERS.includes(a)) { whisper(`Mögliche Ebenen: ${LAYERS.join(', ')}`); return; }
+        S().layer = a;
+        break;
+      case 'quelle': S().source = S().source === 'avatar' ? 'token' : 'avatar'; break;
+      case 'bild': {
+        const t = getObj('graphic', a);
+        const q = getObj('graphic', b);
+        const src = q ? usable(q.get('imgsrc')) : '';
+        if (!t || !src) { whisper('Das ging nicht. Die Bildquelle muss ein Token mit einem Bild sein, das du selbst hochgeladen hast.'); return; }
+        S().portraits[portraitKey(t)] = src;
+        S().portraits[nameKey(t)] = src;
+        break;
+      }
+      default: menu(); return;
+    }
+    safeDraw();
+  };
+
+  on('ready', () => {
+    initState();
+    clear();
+    on('chat:message', (msg) => {
+      try { onChat(msg); } catch (e) {
+        log(`${NAME}: ${e.stack || e}`);
+        whisper(`Fehler: ${esc(e.message || e)}`);
+      }
+    });
+    on('change:campaign:turnorder', safeDraw);
+    on('change:player:_online', (pl) => { if (!pl.get('_online')) delete S().clients[pl.id]; });
+    setInterval(safeDraw, CFG.pollMs);   // faengt auch Aenderungen durch andere Mods ab
+    safeDraw();
+    log(`${NAME} 5.0 bereit. Menue im Chat: !leiste`);
+    whisper('<b>Interface Update 5.0 läuft.</b> Menü: <b>!leiste</b>');
+  });
+
+  return { redraw: safeDraw, next };
+})();

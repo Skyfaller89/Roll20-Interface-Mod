@@ -6,7 +6,7 @@ Gilt für ChatGPT, Claude und jede weitere KI. Claude-spezifische Ergänzungen s
 
 1. `HANDOVER.md` lesen: Wer hat zuletzt woran gearbeitet, was ist offen, wer hält gerade die Arbeit?
 2. `TASKS.md` lesen und die Aufgabe dort auf „in Arbeit“ setzen, mit Namen der KI.
-3. Mit den Dateien aus `src/` arbeiten, **nie mit einer Fassung aus dem Gedächtnis oder einem alten Chat**.
+3. Mit den Dateien aus `src/` arbeiten, **nie mit einer Fassung aus dem Gedächtnis, einem alten Chat oder aus `archiv/`**.
 4. Versionsnummern im Dateikopf mit `HANDOVER.md` vergleichen. Passen sie nicht zusammen, erst beim Nutzer nachfragen.
 
 ## Zusammenarbeit

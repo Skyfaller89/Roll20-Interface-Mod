@@ -7,4 +7,14 @@
 | `src/InterfaceUpdate.js` | Roll20, Mod-Skripte des Spiels |
 | `src/InterfaceUpdate-Overlay.user.js` | Tampermonkey, bei jedem Teilnehmer |
 
+## Ordner
+
+| Ordner | Inhalt |
+|---|---|
+| `src/` | aktueller Code |
+| `assets/` | Marker und Icons |
+| `vorschau/` | Bilder der Oberfläche, Icons und Marker |
+| `tests/` | automatische Tests |
+| `archiv/` | alte Fassungen, nur zum Nachschlagen |
+
 Für KI-Systeme: zuerst `HANDOVER.md`, dann `AGENTS.md` lesen. Überblick in `PROJECT.md`.

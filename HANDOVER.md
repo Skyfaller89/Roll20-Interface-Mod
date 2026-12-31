@@ -19,6 +19,7 @@ Diese Datei beschreibt immer nur den **aktuellen** Stand. Wer fertig ist, übers
 - Porträts und Startmeldung verbessert.
 - Tests in dieses Repository übernommen und Dokumente angelegt.
 - ChatGPT angebunden (T3) und Dokumente dazu aktualisiert. Der Quellcode ist unverändert.
+- Alle Marker-Serien, Vorschaubilder und alten Fassungen hochgeladen (`assets/`, `vorschau/`, `archiv/`).
 
 ## Zugriff der KI-Systeme
 

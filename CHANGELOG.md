@@ -6,6 +6,7 @@ Mod und Browser-Skript zählen getrennt. Bis 4.x hieß das Projekt „IniLeiste�
 
 - Repository und Dokumentation für die gemeinsame Arbeit von ChatGPT und Claude angelegt. Am Code nichts geändert.
 - ChatGPT an das Repository angebunden, Zugriff und gemeinsame Arbeitsregeln dokumentiert. Am Code nichts geändert.
+- Bisherige Arbeit ergänzt: alle Marker-Serien mit Quellen, Icon-Auswahl, Vorschaubilder und alte Fassungen im Ordner `archiv/`.
 
 ## 30.12.2026
 
