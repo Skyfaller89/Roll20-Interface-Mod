@@ -34,13 +34,15 @@ Ein Modul `InterfaceUpdate`, gegliedert in: Einstellungen (`CFG`), Daten lesen, 
 | `onChat()` | alle Befehle; Spielerbefehle stehen vor der SL-Prüfung, der Rest dahinter |
 | `remindScript()` | meldet nach 45 Sekunden, wem das Browser-Skript fehlt |
 
-**Gegnerbögen:** Das Browser-Skript fragt mit `bogen` nach den NSC, deren Bogen im SL-Modell unter `who[].c` steht. `readFoe()` liest `sheet2014()` (einzelne Attribute) oder `sheet2024()` (Attribut `store`, Angriffe und RK bevorzugt über `getSheetItem`) und liefert für beide dieselbe Form. Höchstens vier Bögen werden gleichzeitig gelesen. Nicht lesbare Werte sind `null`, nie geraten. Jeder Wurf nennt die Prüfsumme `rev` des angezeigten Bogens; passt sie nicht mehr, wird neu geladen statt gewürfelt. Nur die SL darf fragen und würfeln, geprüft vor und nach dem Lesen. Angezeigt wird in `showFoes()`, der Zustand des Fensters liegt in den persönlichen Einstellungen.
+**Gegnerbögen:** Das Browser-Skript fragt mit `bogen` nach den NSC, deren Bogen im SL-Modell unter `who[].c` steht. `readFoe()` liest `sheet2014()` (einzelne Attribute) oder `sheet2024()` (Attribut `store`, Angriffe und RK bevorzugt über `getSheetItem`) und liefert für beide dieselbe Form. Höchstens vier Bögen und insgesamt vier `getSheetItem`-Abfragen laufen gleichzeitig (`limiter`). `foeGen` zählt Änderungen je Bogen, Gelesenes gilt nur bei gleicher Zahl davor und danach. Nicht lesbare Werte sind `null`, nie geraten. Jeder Wurf nennt die Prüfsumme `rev` des angezeigten Bogens; passt sie nicht mehr, wird neu geladen statt gewürfelt. Nur die SL darf fragen und würfeln, geprüft vor und nach dem Lesen. Angezeigt wird in `showFoes()`, der Zustand des Fensters liegt in den persönlichen Einstellungen.
 
-**Zustände von NSC:** `fxOpen(tok)` entscheidet für Leiste und Statussymbol, ob Spieler sie sehen. Die Wahl der SL am Token (`fxSee`) geht vor, sonst gilt `foeSecret`.
+**Zustände von NSC:** `fxOpen(tok)` entscheidet für Leiste und Statussymbol, ob Spieler sie sehen. Offen ist nur, was die SL am Token freigegeben hat (`fxSee`), oder eine sicher erkannte Spielerfigur. Eine allgemeine Freigabe gibt es nicht. Alles, was einen Zustand verraten könnte, muss `fxOpen` fragen, auch Aufforderungen und Ergebnisse (`checkConcentration`, `rollConc`, `asksFor`).
+
+**Spielerfigur oder NSC:** `sheetInfo(id).kind` ist `pc`, `npc` oder leer für „nicht sicher“. Belegt sind `appState` (2024) und `npc` (2014). Von Hand festgelegt (`roles`) geht vor.
 
 **Statussymbole:** `syncMarks()` überträgt Zustände auf `statusmarkers` der Tokens, nur in dieser Richtung. `S().marks` merkt sich die eigenen Symbole, alle anderen bleiben unangetastet. Geschrieben wird nur bei Änderungen.
 
-**Stand je Seite:** `S().pages` hält für jede Spielerseite fest, wer dort sichtbar am Zug ist, dazu Runde und Uhr. Alles, was Spieler sehen, geht über `pageState(page)` und `publicEntry(o, page)`. Es ändert sich nur, wenn auf dieser Seite eine sichtbare Figur drankommt.
+**Stand je Seite:** `S().pages` hält für jede Spielerseite fest, wer dort sichtbar am Zug ist, dazu Runde und Uhr. Alles, was Spieler sehen, geht über `pageState(page)` und `publicEntry(o, page)`. Es ändert sich nur, wenn auf dieser Seite eine sichtbare Figur drankommt. Vor jedem Schritt hält `freeze()` Zustände und Haken der sichtbaren Figur in `h` fest, `showRound()` verwirft sie beim nächsten sichtbaren Zug. Zustände von Hand immer über `changeEffects()` ändern, sonst laufen interne und sichtbare Fassung auseinander.
 
 **Zeichnen auf der Karte:** nur noch der Marker um das Token am Zug. Je Spielerseite liegt ein öffentlicher Marker auf der eingestellten Ebene, ein zweiter (`gm`) auf der SL-Ebene, wenn ein Verdeckter dran ist. Animierte WebM drehen sich selbst und kosten keine Schreibzugriffe.
 
@@ -66,7 +68,7 @@ Abgeschirmte Bereiche (Shadow DOM), damit sich Roll20 und das Skript beim Ausseh
 ## Sicherheit
 
 - **Schlüssel:** Beim Verbinden schickt der Browser eine Zufallszahl. Die Mod antwortet mit einem 16-stelligen Schlüssel für diesen Spieler. Danach nimmt das Skript nur Nachrichten mit diesem Schlüssel an. So kann niemand durch getippten Text eine falsche Leiste zeigen.
-- **Namensgleichheit:** Roll20 flüstert nach Namen. Heißt jemand oder eine Figur wie die SL, geht es über `/w gm`. Ist ein Spieler verwechselbar, liefert `address()` nichts und die Zustellung pausiert, bis der Name eindeutig ist.
+- **Namensgleichheit:** Roll20 flüstert nach Namen. Heißt jemand oder eine Figur wie die SL, geht es über `/w gm`. Ist ein Spieler verwechselbar, liefert `address()` nichts und die Zustellung pausiert, bis der Name eindeutig ist. `hold()` merkt vor, wem etwas fehlt; danach kommen Schlüssel, Leiste und Journal neu, keine alten Einzelnachrichten.
 - **Vor dem Schlüssel** nimmt das Skript keinerlei Nutzdaten an. Nach einem Schlüsselwechsel gilt nur noch der neue.
 - **Seiten:** Leiste, Pointer, Ping und Markierungen richten sich nach der Seite des jeweiligen Spielers. Nebel und Sichtlinien berücksichtigt die Mod nicht.
 - **Nummern:** Spieler bekommen eigene, lückenlose Nummern für Journal, Beute, Figuren und Pakete, damit fehlende Nummern nichts verraten.

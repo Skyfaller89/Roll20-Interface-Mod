@@ -4,6 +4,19 @@ Mod und Browser-Skript zählen getrennt. Bis 4.x hieß das Projekt „IniLeiste�
 
 ## Noch nicht freigegeben
 
+### Mod 8.3 · Browser-Skript 9.3 (gleicher Zweig)
+
+Aus der dritten Gegenprüfung von ChatGPT. Beide Teile zusammen aktualisieren.
+
+- **Verdeckte Züge:** Zustände, Statussymbole, Aktions-Haken und Uhr bleiben für Spieler unverändert, auch beim Zurückgehen, nach Änderungen von Hand, Seitenwechsel und Neustart.
+- **Konzentration:** Ist ein NSC nicht freigegeben, bekommt nur die SL Aufforderung, Wurf und Ergebnis.
+- **Zustände von NSC:** Freigabe nur noch je Token. Die Einstellung für Gegner betrifft nur noch Verletzungen und Reaktion.
+- **Spielerfigur oder NSC:** Erkennt jetzt auch den Bogen 2024. Ist es nicht sicher, bleiben Zustände verborgen, und die SL wird einmal gefragt.
+- **Gleiche Namen:** Nach der Pause kommt auch das Journal vollständig nach. Während der Pause wird nichts gespeichert, der Entwurf bleibt stehen.
+- **Gegnerbögen:** Ändert sich ein Bogen während des Lesens, wird nicht gewürfelt. Unbekannte Werte erscheinen als Strich statt als 0. Neue Versuche laufen von selbst.
+- **Last:** Höchstens vier Bogenabfragen gleichzeitig, Würfe der Spieler zuerst.
+- **Tests:** 13 neue Prüfungen je Tischart, neue Oberflächentests.
+
 ### Mod 8.2 · Browser-Skript 9.2 (gleicher Zweig)
 
 - **Zustände von NSC je Token freigeben:** Zuerst sieht sie nur die SL, auch wenn ein Spieler den NSC steuert. Freigeben mit 👁 im Gegnerbogen, an der Figur in der Leiste oder für gewählte Tokens unter Extras. Gilt für Leiste und Statussymbol am Token.

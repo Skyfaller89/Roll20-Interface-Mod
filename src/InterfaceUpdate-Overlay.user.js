@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Interface Update für Roll20
 // @namespace    inileiste
-// @version      9.2
-// @description  Feste Leiste mit Initiative, Heiltränken, Ansichten, neues Interface, Aktionen, Journal, Beute, Kalender, Pointer und Ping. Läuft nur zusammen mit der Mod Interface Update ab 8.2 im Spiel.
+// @version      9.3
+// @description  Feste Leiste mit Initiative, Heiltränken, Ansichten, neues Interface, Aktionen, Journal, Beute, Kalender, Pointer und Ping. Läuft nur zusammen mit der Mod Interface Update ab 8.3 im Spiel.
 // @match        https://app.roll20.net/editor
 // @match        https://app.roll20.net/editor/*
 // @run-at       document-idle
@@ -14,7 +14,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '9.2';
+  const VERSION = '9.3';
   if (typeof document === 'undefined') { // versehentlich als Roll20-Mod eingefügt
     log('FALSCHE DATEI: Das ist das Browser-Skript für Tampermonkey. Hier gehört InterfaceUpdate.js hinein.');
     return;
@@ -1752,7 +1752,11 @@
       if (!say(`!leiste bogen${fresh ? ' neu' : ''} ${part.join(' ')}`)) break;
       part.forEach((id) => { foeAsked.set(id, now); foeTries.set(id, (foeTries.get(id) || 0) + 1); });
     }
-    if (need.length) { clearTimeout(foeLate); foeLate = setTimeout(() => showFoes(), 10500); }
+    // Den nächsten fälligen Versuch selbst wecken. Ohne neue Nachricht der Mod würde sonst niemand nachsehen.
+    clearTimeout(foeLate);
+    const due = [...new Set(ids)].filter((id) => id && id !== '-' && foeWait(id) !== Infinity && (foeTries.get(id) || 0) < 3)
+      .map((id) => (foeAsked.has(id) ? foeAsked.get(id) + foeWait(id) - now : 3000));
+    if (due.length) foeLate = setTimeout(() => showFoes(), Math.max(500, Math.min(...due) + 200));
   };
   const readFoe = (f) => {
     if (!f || !f.i || !model.gm) return;

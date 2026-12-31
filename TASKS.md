@@ -8,9 +8,9 @@ Status: `offen` · `in Arbeit (KI, Datum)` · `wartet auf Nutzer` · `erledigt`
 |---|---|---|
 | T1 | Ergebnisse des Praxistests sammeln (Liste unten) | wartet auf Nutzer |
 | T2 | Zeit-Funktion: Kalender oder Zug-Timer, was soll anders werden? | wartet auf Nutzer |
-| T7 | Mod 8.2 / Browser-Skript 9.2 in einer Spielkopie testen und freigeben oder ablehnen (Liste unten) | wartet auf Nutzer |
+| T7 | Mod 8.3 / Browser-Skript 9.3 in einer Spielkopie testen und freigeben oder ablehnen (Liste unten) | wartet auf Nutzer |
 
-### Test der Fassung 8.2 / 9.2 zu T7
+### Test der Fassung 8.3 / 9.3 zu T7
 
 - [ ] Beide Teile aktualisiert, Leiste erscheint bei SL und Spieler
 - [ ] Vorhandenes Journal, Beute und Kalender sind vollständig
@@ -18,6 +18,9 @@ Status: `offen` · `in Arbeit (KI, Datum)` · `wartet auf Nutzer` · `erledigt`
 - [ ] Verdeckter Gegner am Zug: beim Spieler ändert sich nichts, auch nicht die Rundenzahl
 - [ ] Zustand geben: Symbol erscheint am Token, zählt mit und verschwindet am Ende
 - [ ] Zustand eines NSC: Spieler sehen nichts, nach 👁 sehen sie ihn in der Leiste und am Token
+- [ ] Zustand einer Spielerfigur (Bogen 2014 und 2024): Alle sehen ihn, es kommt kein Hinweis „nicht erkennbar“
+- [ ] NSC, den ein Spieler steuert, mit Konzentration und Schaden: Nur die SL wird zum Würfeln aufgefordert
+- [ ] Zwei Zustände, einer davon mit 1 Runde, danach ein verdeckter Gegner: Beim Spieler ändert sich nichts
 - [ ] Eigene Statussymbole am Token bleiben dabei stehen
 - [ ] Gegnerbögen öffnen sich, wenn NSC Initiative haben, beim Spieler nicht
 - [ ] Werte mit dem echten Bogen vergleichen, je ein NSC mit Bogen 2014 und 2024
@@ -59,6 +62,7 @@ T5, T6 und T9 sind Vorschläge, der Nutzer hat sie nicht beauftragt.
 
 ## Zuletzt erledigt
 
+- **T14:** Dritte Gegenprüfung umgesetzt (Mod 8.3, Browser-Skript 9.3, 31.12.2026), `REVIEW_CLAUDE_3.md`
 - **T13:** Zustände von NSC je Token freigeben (Mod 8.2, Browser-Skript 9.2, 31.12.2026)
 - **T12:** Gegenprüfung von ChatGPT umgesetzt (Mod 8.1, Browser-Skript 9.1, 31.12.2026), `REVIEW_CLAUDE_2.md`
 - **T8:** Verdeckte Züge verraten sich nicht über die Rundenzahl, sonst läuft alles normal weiter (Mod 7.2, 31.12.2026)

@@ -77,4 +77,7 @@ with sync_playwright() as p:
     pg.set_viewport_size({'width': 500, 'height': 420}); pg.wait_for_timeout(200); q = W.bounding_box(); assert q['x'] >= 0 and q['x'] + q['width'] <= 501 and q['y'] + 100 < 420, q; pg.set_viewport_size({'width': 1500, 'height': 850})
     # F8: 41 verschiedene Boegen in Paketen zu 20
     go([haku], 'haku'); sent(); go([haku] + [('n%d' % i, 'foe', '5', 0, [dict(i='-t%d' % i, n='N%d' % i, h='5/5', u='', c='-c%d' % i)]) for i in range(41)], 'haku'); q = [x.split()[2:] for x in sent()]; assert [len(x) for x in q] == [20, 20, 1] and len({y for x in q for y in x}) == 41, q
+    # F8: Ohne jede neue Nachricht der Mod kommen die naechsten Versuche von selbst: ohne Chat nach 3 s, nach "nicht lesbar" nach 30 s
+    go([haku], 'haku'); sent(); pg.evaluate("box.id='weg';0"); go([haku, wolf], 'haku'); assert sent() == []; pg.evaluate("box.id='textchat-input';0"); pg.wait_for_timeout(3600); assert sent() == ['!leiste bogen -cWolf']
+    J(dict(foe=dict(i='-cWolf', none=1))); pg.wait_for_timeout(29000); assert sent() == [], 'nicht zu frueh'; pg.wait_for_timeout(2500); assert sent() == ['!leiste bogen -cWolf']; J(dict(foe=WOLF)); assert W.get_by_text('Rudeltaktik').is_visible() and sent() == []
     assert not er, er; print('gegner ok')

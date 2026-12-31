@@ -17,12 +17,12 @@ const base=Object.keys(objs).length, wait=ms=>new Promise(r=>setTimeout(r,ms));
 const setO=l=>{camp.a.turnorder=JSON.stringify(l)};
 const say=(s,p='gm',sel)=>ev['chat:message'].forEach(f=>f({type:'api',content:s,playerid:p,selected:sel}));
 vm.createContext(c);const srcT=fs.readFileSync('src/InterfaceUpdate.js','utf8');assert(srcT.includes('return { redraw: safeDraw, next }'));vm.runInContext(srcT.replace('return { redraw: safeDraw, next }','return { redraw: safeDraw, next, model: readModel }'),c);const M=full=>vm.runInContext(`JSON.stringify(InterfaceUpdate.model(${!!full}).list)`,c),ML=full=>JSON.parse(M(full)),VS=full=>ML(full).map(m=>m.value).join();
-ev.ready.forEach(f=>f());c.state.IniLeiste.foeSecret=false;await wait(1100);assert.equal(Object.keys(objs).length,base);
+ev.ready.forEach(f=>f());c.state.IniLeiste.foeSecret=false;c.state.IniLeiste.fxSee=new Proxy({},{get:()=>true});/* alle Tokens freigegeben */await wait(1100);assert.equal(Object.keys(objs).length,base);
 setO([{id:A.id,pr:21},{id:H.id,pr:19},{id:B.id,pr:15},{id:C.id,pr:9},{id:'-1',custom:'Runde',pr:1,formula:'+1'}]);
 const all=()=>Object.values(objs).slice(base);const made=()=>all().filter(o=>o.a.layer&&o.a.layer!=='gmlayer');const gmo=()=>all().filter(o=>o.a.layer==='gmlayer'&&!o.a.name);
 ev['change:campaign:turnorder'].forEach(f=>f());await wait(700);
 assert.equal(made().filter(o=>o.a._type!=='pathv2'&&o.a._type!=='path').length,0,'nichts ausser dem Marker auf der Karte');assert.equal(made().length,1);assert.equal(VS(),'21,15,9,1');assert.equal(VS(1),'21,19,15,9,1');
-assert(chat.some(m=>/Interface Update 8\.2 läuft/.test(m)));
+assert(chat.some(m=>/Interface Update 8\.3 läuft/.test(m)));
 const ringO=()=>made().filter(o=>(o.a.points||o.a.path||'').length>400||/images\/77\//.test(o.a.imgsrc||''));
 const cx=o=>o.a.x??o.a.left;
 assert.equal(ringO().length,1);assert(cx(ringO()[0])===700);
@@ -78,13 +78,14 @@ dice.push(3,4);say('!leiste trank klein',P.id);assert.equal(h1.a.bar3_value,29);
 say('!leiste trank klein '+h2.id,P.id);assert.equal(h2.a.bar3_value,20,'kein fremder Trank');say('!leiste trank vorzueglich '+o1.id,G.id);assert.equal(o1.a.bar3_value,30);assert.equal(pub().length,np,'Gegnertrank nur SL');say('!leiste trank',P.id);assert(/ueberlegen/.test(to('Pia').at(-1)));
 const h3=tk('Tier',hero14,350);say('!leiste trank klein',P.id);assert(/Für welche Figur/.test(to('Pia').at(-1)));delete objs[h3.id];
 // Schaden und Konzentration
+S0().fxSee={};at(hero14,'npc','0');at(hero24,'appState','sheet');
 say('!leiste zustandfuer '+h1.id+' 0 Konzentration','gm');ev2();say('!leiste schaden '+h1.id+' 7','gm');assert.equal(h1.a.bar3_value,23);assert(/SG 10/.test(to('Pia').at(-1)));h1.a.bar3_value=0;h1.a.bar3_value=23-0;h1.a.bar3_value=1;await wait(1100);assert(/22 Schaden.*SG 11/.test(to('Pia').at(-1)));
 {const n=to('Pia').length;say('!leiste heilen '+h1.id+' 99','gm');assert.equal(h1.a.bar3_value,30);assert.equal(to('Pia').length,n);}say('!leiste schaden '+h1.id+' 99','gm');assert.equal(h1.a.bar3_value,0);assert(to('Pia').some(m=>/endet/.test(m)));assert(!S0().effects[h1.id]);
 say('!leiste schaden '+h2.id+' 5',P.id);assert.equal(h2.a.bar3_value,20,'Spieler darf keinen Schaden machen');
 {const n=to('Pia').length;say('!leiste zustandfuer '+w.id+' 0 Konzentration','gm');ev2();say('!leiste schaden '+w.id+' 12','gm');assert(/Wolf.*SG 10/.test(chat.at(-1)));assert(chat.at(-1).startsWith('/w gm'));assert.equal(to('Pia').length,n);}
 // Gegnerinfo
 const dec=m=>JSON.parse(decodeURIComponent(m.match(/INILEISTE1:([0-9a-f]+):/)[1].match(/../g).map(h=>String.fromCharCode(parseInt(h,16))).join('')));const inb=n=>dec(chat.filter(m=>m.startsWith('/w "'+n+'" INI')).at(-1));
-P.a.color='#12ab34';S0().foeSecret=true;say('!leiste verbinden',G.id);say('!leiste verbinden',P.id);assert.equal(inb('Pia').color,'#12ab34');assert.equal(inb('SL').color,undefined);P.a.color='#ff00aa';await wait(1100);assert.equal(inb('Pia').color,'#ff00aa');{const g=inb('SL'),q=inb('Pia');const gw=g.list.find(m=>m.id===w.id);assert.equal(gw.fx[0].n,'Konzentration');assert.equal(gw.who[0].h,'8/30');assert(g.list.some(m=>m.who.length===2));assert(q.list.every(m=>!m.who&&!m.id));assert(!JSON.stringify(q).includes('Konzentration')&&!JSON.stringify(q).includes('8/30'));assert(q.list.filter(m=>m.side==='foe').every(m=>m.hurt===0));assert.equal(q.list.find(m=>m.side==='ally').hurt,3);
+P.a.color='#12ab34';S0().foeSecret=true;S0().fxSee={};say('!leiste verbinden',G.id);say('!leiste verbinden',P.id);assert.equal(inb('Pia').color,'#12ab34');assert.equal(inb('SL').color,undefined);P.a.color='#ff00aa';await wait(1100);assert.equal(inb('Pia').color,'#ff00aa');{const g=inb('SL'),q=inb('Pia');const gw=g.list.find(m=>m.id===w.id);assert.equal(gw.fx[0].n,'Konzentration');assert.equal(gw.who[0].h,'8/30');assert(g.list.some(m=>m.who.length===2));assert(q.list.every(m=>!m.who&&!m.id));assert(!JSON.stringify(q).includes('Konzentration')&&!JSON.stringify(q).includes('8/30'));assert(q.list.filter(m=>m.side==='foe').every(m=>m.hurt===0));assert.equal(q.list.find(m=>m.side==='ally').hurt,3);
 const n=chat.filter(m=>m.startsWith('/w "Pia" INI')).length;say('!leiste schaden '+w.id+' 1','gm');assert.equal(chat.filter(m=>m.startsWith('/w "Pia" INI')).length,n,'Spieler merkt nichts');assert.equal(inb('SL').list.find(m=>m.id===w.id).who[0].h,'7/30');}
 {const sp=()=>chat.filter(m=>m.includes('INISPUR1'));say('!leiste spur '+page.id+' n0,100,200;40,110,-5;',P.id);assert.equal(sp().length,1);assert(sp()[0].startsWith('/w "SL" INISPUR1:'));assert(sp()[0].includes(':ff00aa:'));say('!leiste spur '+page.id+' 0,1,2;',P.id);assert.equal(sp().length,1,'Bremse');await wait(120);for(const bad of ['<b>;','0,1;','[x](y)','0,1,2;'.repeat(30)]){say('!leiste spur '+page.id+' '+bad,P.id);await wait(5);}assert.equal(sp().length,1);}
 {const sp=()=>chat.filter(m=>m.includes('INIPING1'));const k=pings.length;say('!leiste ping '+page.id+' 100,200',P.id);assert.equal(sp().length,1);assert(sp()[0].startsWith('/w "SL" INIPING1:'));assert(sp()[0].includes(':ff00aa:'+page.id+':100,200:'),sp()[0]);
@@ -170,7 +171,7 @@ w.a.layer='gmlayer';ev2();say('!leiste timer 60');say('!leiste start');assert.eq
 // zeigen, Knoepfe, leeren, immer
 say('!leiste zeige '+w.id,G.id);assert.equal(pings.at(-1)[5],G.id);
 for(const m of ['','verwalten','markermenue','extras','liste','einstellungen','einstellungen Anzeige','einstellungen kampf','einstellungen Spieler','einstellungen Marker']){say('!leiste '+m);const t=chat.at(-1);for(const x of t.matchAll(/\]\((!leiste[^)]*)\)/g))assert.equal((x[1].match(/\{/g)||[]).length,(x[1].match(/\}/g)||[]).length,m+': '+x[1]);assert(!/undefined|null/.test(t),m);}
-say('!leiste leeren nein');assert(O().length);say('!leiste leeren ja');assert.equal(O().length,0);assert.equal(made().filter(o=>!o.a.name).length,0);assert.deepEqual(inb('Pia').list,[]);S0().foeSecret=false;
+say('!leiste leeren nein');assert(O().length);say('!leiste leeren ja');assert.equal(O().length,0);assert.equal(made().filter(o=>!o.a.name).length,0);assert.deepEqual(inb('Pia').list,[]);S0().foeSecret=false;S0().fxSee=new Proxy({},{get:()=>true});
 c.playerIsGM=old;S0().clients={};Object.values(objs).filter(o=>o.a._type==='macro').concat(G,P,Q,h1,h2,o1,o2,w,hero14,hero24,ork14,wolf24).forEach(o=>delete objs[o.id]);Object.values(objs).filter(o=>o.a._type==='attribute').forEach(o=>delete objs[o.id]);S0().effects={};ev2();await wait(1100);}
 {const S0=()=>c.state.IniLeiste,ev2=()=>ev['change:campaign:turnorder'].forEach(f=>f()),sel=(...t)=>t.map(x=>({_type:'graphic',_id:x.id}));
 const F=T('Ork',lib(5));F.a.controlledby='';F.a.left=1000;setO([{id:A.id,pr:21},{id:F.id,pr:15}]);ev2();if(!S0().effect)say('!leiste effekt');const eff=S0().effect;
@@ -194,9 +195,9 @@ setO([]);ev2();setO([{id:A.id,pr:21},{id:W[0].id,pr:15},{id:W[1].id,pr:15},{id:W
 // Zustaende
 say('!leiste zustand Vergiftet 2','gm',sel(A,W[0]));say('!leiste zustand Auf der Flucht 0','gm',sel(A));say('!leiste zustand Blind 1','spieler',sel(A));assert.equal(fx(A),'Vergiftet2,Auf der Flucht0');
 say('!leiste weiter');assert.equal(fx(A),'Vergiftet1,Auf der Flucht0');assert.equal(fx(W[0]),'Vergiftet2');say('!leiste zurueck');assert.equal(fx(A),'Vergiftet2,Auf der Flucht0');
-for(let i=0;i<6;i++)say('!leiste weiter');assert.equal(top(),W[0].id);assert.equal(fx(A),'Auf der Flucht0');assert(chat.some(m=>/Anna.*Vergiftet ist vorbei/.test(m)));say('!leiste zurueck');assert.equal(fx(A),'Auf der Flucht0,Vergiftet1');assert.equal(S0().round,2);
+for(let i=0;i<6;i++)say('!leiste weiter');assert.equal(top(),W[0].id);assert.equal(fx(A),'Auf der Flucht0');assert(chat.some(m=>/Anna.*Vergiftet ist vorbei/.test(m)));say('!leiste zurueck');assert.equal(fx(A),'Vergiftet1,Auf der Flucht0');assert.equal(S0().round,2);
 // Gruppe
-const hd=()=>ML().find(m=>m.raw.includes('images/9/'));assert.equal(ML().filter(m=>m.raw.includes('images/9/')).length,1);assert.equal(hd().count,3);assert.equal(ML().find(m=>m.raw.includes('images/1/')).fx.map(f=>f.n+f.l).join(),'Auf der Flucht0,Vergiftet1');
+const hd=()=>ML().find(m=>m.raw.includes('images/9/'));assert.equal(ML().filter(m=>m.raw.includes('images/9/')).length,1);assert.equal(hd().count,3);assert.equal(ML().find(m=>m.raw.includes('images/1/')).fx.map(f=>f.n+f.l).join(),'Vergiftet1,Auf der Flucht0');
 
 say('!leiste weiter');say('!leiste weiter');assert.equal(hd().nth+'/'+hd().count,'2/3');
 const hi=()=>hd().hurt;assert.equal(hi(),0);W[1].a.bar3_value=5;assert.equal(hi(),1);{const x=ML().find(m=>m.raw.includes('images/1/'));assert(x.hurt===3&&!x.down,'Spielerfigur bei 0 nicht grau');}

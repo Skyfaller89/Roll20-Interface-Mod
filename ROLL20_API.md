@@ -41,7 +41,7 @@ Intern vom Browser-Skript: `verbinden neu|still <Zufallszahl>`, `trennen`, `j �
 | Zustände | `zustand <Name> [Runden]`, `zustandfuer <Token> <Runden> <Name>`, `zustandweg <Token\|alle> [Name]`, `zustaende` |
 | TP | `schaden <Token> <Zahl>`, `heilen <Token> <Zahl>`, `flaeche …`, `flaechefix …` |
 | Verstärkung | `verstaerkung <Runde>` (Auswahl auf der SL-Ebene, 0 = nicht mehr) |
-| Marker | `marker <spieler\|npc\|speichern> [Faktor 1–2]` (Auswahl), `marker <Nummer> [spieler\|npc\|alle]`, `marker aus`, `markerliste`, `markermenue`, `markergroesse <1–4>`, `rolle <spieler\|npc\|auto>`, `drehen`, `effekt`, `ebene <foreground\|objects>` |
+| Marker | `marker <spieler\|npc\|speichern> [Faktor 1–2]` (Auswahl), `marker <Nummer> [spieler\|npc\|alle]`, `marker aus`, `markerliste`, `markermenue`, `markergroesse <1–4>`, `rolle <spieler\|npc\|auto> [Token]`, `drehen`, `effekt`, `ebene <foreground\|objects>` |
 | Kalender | `kal`, `kal datum <Tag> <Monat> <Jahr>`, `kal region <kueste\|norden\|berge\|eis\|sueden>`, `kal tag <±n>`, `kal wetter`, `kal reise <Meilen> <Tempo> <Ziel>`, `kal reisetag`, `kal reiseende`, `kal aus` |
 | Einstellungen | `einstellungen [Gruppe]` (auch `hilfe`), `stelle <Name> <Wert>`, `standard ja` (auch `reset ja`), `extras`, `verwalten`, `an`, `aus`, `neu` |
 | Umschalter | `verletzt`, `besiegte`, `gruppen`, `ansage`, `gegnerinfo`, `spielerpins`, `gemeinsam`, `aktionen`, `kamera`, `quelle`, `tpbalken <1–3>`, `timer <Sekunden>` |
@@ -96,14 +96,14 @@ Aktuelle Stufe: `ver: 13`. Vorgaben in `freshState()`, beschädigte Werte ersetz
 |---|---|
 | `on`, `round`, `turnTime`, `turnAt`, `turnAtPub`, `pubTurn`, `call` | Ablauf des Kampfs |
 | `clients`, `keys` | angemeldete Browser und ihre Schlüssel (**geheim halten**) |
-| `effects`, `undo` | Zustände je Token, Verlauf fürs Zurückgehen |
+| `effects`, `undo` | Zustände je Token, Verlauf fürs Zurückgehen (`was` Zustände vor dem Zugende) |
 | `marks` | je Token `{ want, set[] }`: Statussymbole, die von der Mod stammen |
-| `fxSee` | je Token `true`/`false`: Zustände für Spieler sichtbar. Ohne Eintrag gilt `foeSecret` |
+| `fxSee` | je Token `true`/`false`: Zustände für Spieler sichtbar. Ohne Eintrag verborgen |
 | `roundPub` | Runde aus Sicht aller Spieler zusammen |
-| `pages` | je Spielerseite `{ k, r, at, h }`: sichtbare Figur am Zug, Runde, Beginn des Zugs, gerade abgelaufene Zustände |
+| `pages` | je Spielerseite `{ k, r, at, h }`: sichtbare Figur am Zug, Runde, Beginn des Zugs, festgehaltene Ansicht `{ list Zustände, u Haken }` während unbemerkter Züge |
 | `reinf`, `ds`, `acts`, `inits` | Verstärkung, Todesrettung, Aktionen, Initiativeboni |
 | `effect`, `marker`, `markers`, `gallery`, `factors`, `roles`, `spin`, `markerSize`, `layer` | Marker |
-| `hurt`, `skip`, `group`, `soon`, `hpBar`, `foeSecret`, `shareInit`, `useActs`, `camera`, `source`, `playerPins`, `tokenFx` | Einstellungen |
+| `hurt`, `skip`, `group`, `soon`, `hpBar`, `foeSecret`, `shareInit`, `useActs`, `camera`, `source`, `playerPins`, `tokenFx` | Einstellungen. `foeSecret` gilt nur für Verletzungen und Reaktion |
 | `journal` | `{ n, rev, on, pub, list[], books }`, `on` und `pub` sind Nummer und Stand für Spieler |
 | `loot` | `{ n, r, g, on, coins, items[], log[] }` |
 | `cal` | `{ on, day, region, w, trip }` |
