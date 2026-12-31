@@ -45,6 +45,7 @@ Intern vom Browser-Skript: `verbinden neu|still <Zufallszahl>`, `trennen`, `j �
 | Kalender | `kal`, `kal datum <Tag> <Monat> <Jahr>`, `kal region <kueste\|norden\|berge\|eis\|sueden>`, `kal tag <±n>`, `kal wetter`, `kal reise <Meilen> <Tempo> <Ziel>`, `kal reisetag`, `kal reiseende`, `kal aus` |
 | Einstellungen | `einstellungen [Gruppe]` (auch `hilfe`), `stelle <Name> <Wert>`, `standard ja` (auch `reset ja`), `extras`, `verwalten`, `an`, `aus`, `neu` |
 | Umschalter | `verletzt`, `besiegte`, `gruppen`, `ansage`, `gegnerinfo`, `spielerpins`, `gemeinsam`, `aktionen`, `kamera`, `quelle`, `tpbalken <1–3>`, `timer <Sekunden>` |
+| Gegnerbögen | `bogen [neu] <Bogen …>` (höchstens 20), `bogenlink <Bogen>`, `npcwurf <Token> <Was> [offen]`: `a0`–`a5` Probe, `s0`–`s5` Rettungswurf, `f<Nr>` Fertigkeit, `x<Abschnitt>.<Nr>` Eintrag |
 | Sonstiges | `zeige <Token>` (Ping nur für die SL), `cfg` (Einstellungen an den Browser) |
 
 Seit 7.0 entfernt: `karte`, `folgen`, `größe`, `hier`, `oben`, `immer`, `verdeckt`, `knoepfe`, `leistenmenue`, `bild`.
@@ -76,11 +77,13 @@ Geflüstert, im Chat ausgeblendet. Alle außer `INIKEY1` enden mit `K<Schlüssel
 | `jrev`, `jpin` | Stand des Journals, darf Markierungen setzen |
 | `list[]` | Figuren, siehe unten |
 
-`list[]`: `key` (Spieler: laufende Nummer je Seite), `id` (nur SL), `active`, `side` (`ally`, `foe`, `other`), `value`, `label`, `src`, `alt` (Ersatzbild), `hidden`, `hurt` (0–3), `down`, `fx[]` (`n` Name, `l` Restrunden), `count`, `nth`, `reinf`, `ds` (Todesrettung), `re` (Reaktion), `who`.
+`list[]`: `key` (Spieler: laufende Nummer je Seite), `id` (nur SL), `active`, `side` (`ally`, `foe`, `other`), `value`, `label`, `src`, `alt` (Ersatzbild), `hidden`, `hurt` (0–3), `down`, `fx[]` (`n` Name, `l` Restrunden), `count`, `nth`, `reinf`, `ds` (Todesrettung), `re` (Reaktion), `who[]` (nur SL: `i` Token, `n` Name, `h` TP, `u` Aktionen, `c` Bogen bei NSC, `-` ohne Bogen).
 
 ### Journal-Pakete (`INIJRN1`)
 
-`{ all, set, loot }` alles · einzelne Einträge · `{ loot }` · `{ edit }` Bearbeiten erlaubt · `{ busy, n }` gerade gesperrt · `{ ok }` gespeichert · `{ no }` nicht gespeichert (jeweils mit der Kennung aus `j teil`) · `{ cfg }` Einstellungen.
+`{ all, set, loot }` alles · einzelne Einträge · `{ loot }` · `{ edit }` Bearbeiten erlaubt · `{ busy, n }` gerade gesperrt · `{ ok }` gespeichert · `{ no }` nicht gespeichert (jeweils mit der Kennung aus `j teil`) · `{ cfg }` Einstellungen · `{ foe }` Gegnerbogen (nur SL).
+
+**`foe`:** `i` Bogen, `none` nicht lesbar, `v` Bogenfassung, `n` Name, `ty` Art, `ac`/`acx` RK, `hp`/`hpf` TP, `sp` Bewegung, `ab[6]` je `[Wert, Modifikator, Rettungswurf]`, `sk[]` Fertigkeiten, `vu` `re` `im` `ci` Abwehr, `se` Sinne, `la` Sprachen, `cr` HG, `sec[]` `{ t Überschrift, a[] { n, x Text, hit, dmg[] { d, t }, r } }`.
 
 Browser → Mod: `!leiste j teil <Kennung> <Teil> <Teile> <Daten>` für Texte und Beute, höchstens 40 Teile zu je 1500 Zeichen, unvollständige verfallen nach 60 Sekunden. Texte bestätigt die Mod mit `ok` oder `no`. Dazu `j lade` (höchstens alle 2 Sekunden), `sperre`, `frei`, `weg`, `pin`, `pinweg`, `quest`, `zeige` mit Nummer des Eintrags.
 

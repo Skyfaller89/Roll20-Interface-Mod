@@ -77,7 +77,7 @@ with sync_playwright() as p:
     for q in range(1,30): pg.mouse.move(bb['x']+12+q*5.3,bb['y']+11);seen.add(op())
     pg.mouse.up();assert len(seen)>25,('stufenlos',len(seen));print('Deckkraft',min(seen),max(seen));pg.wait_for_timeout(300);pg.screenshot(path='tests/out/s1.png')
     assert float(J('getComputedStyle(r.querySelector(".card")).opacity'))==1
-    h0=J('r.querySelector(".rim").getBoundingClientRect().width');sz=pg.get_by_label('Größe');sz.focus();pg.keyboard.press('End');pg.wait_for_timeout(400);h1=J('r.querySelector(".rim").getBoundingClientRect().width');assert h1>h0*1.2,(h0,h1)
+    h0=J('r.querySelector(".rim").getBoundingClientRect().width');sz=pg.get_by_label('Größe',exact=True);sz.focus();pg.keyboard.press('End');pg.wait_for_timeout(400);h1=J('r.querySelector(".rim").getBoundingClientRect().width');assert h1>h0*1.2,(h0,h1)
     bx=J('(a=>[a.left,a.right])(r.querySelector(".bar").getBoundingClientRect())');assert bx[0]>=-1 and bx[1]<=1061,bx
     pg.get_by_label('Initiativewerte zeigen').uncheck();pg.get_by_label('Verzierung zeigen').uncheck();assert not pg.locator('.val').first.inner_text() and not pg.locator('.deco').first.is_visible();pg.wait_for_timeout(300);pg.screenshot(path='tests/out/s2.png');keep=op()
     pg.reload();pg.add_script_tag(path='src/InterfaceUpdate-Overlay.user.js');pg.wait_for_timeout(3400);pg.evaluate(add,pg.evaluate(hexm,w(9.822e15,True,L)));pg.wait_for_timeout(700)

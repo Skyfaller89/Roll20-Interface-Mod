@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Interface Update für Roll20
 // @namespace    inileiste
-// @version      8.1
-// @description  Feste Leiste mit Initiative, Heiltränken, Ansichten, neues Interface, Aktionen, Journal, Beute, Kalender, Pointer und Ping. Läuft nur zusammen mit der Mod Interface Update ab 7.1 im Spiel.
+// @version      9.0
+// @description  Feste Leiste mit Initiative, Heiltränken, Ansichten, neues Interface, Aktionen, Journal, Beute, Kalender, Pointer und Ping. Läuft nur zusammen mit der Mod Interface Update ab 8.0 im Spiel.
 // @match        https://app.roll20.net/editor
 // @match        https://app.roll20.net/editor/*
 // @run-at       document-idle
@@ -14,7 +14,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '8.1';
+  const VERSION = '9.0';
   if (typeof document === 'undefined') { // versehentlich als Roll20-Mod eingefügt
     log('FALSCHE DATEI: Das ist das Browser-Skript für Tampermonkey. Hier gehört InterfaceUpdate.js hinein.');
     return;
@@ -37,7 +37,7 @@
 
   // ---------- Persönliche Einstellungen, gelten nur in diesem Browser ----------
   const STORE = 'inileiste-einstellungen';
-  const DEFAULTS = { clear: 6, size: 100, values: true, deco: true, hints: true, pointer: true, key: 'KeyB', keyName: 'B', latch: false, share: true, noteKey: 'KeyJ', noteName: 'J', ping: true, pingKey: 'KeyX', pingName: 'X', acts: true,
+  const DEFAULTS = { clear: 6, size: 100, values: true, deco: true, hints: true, pointer: true, key: 'KeyB', keyName: 'B', latch: false, share: true, noteKey: 'KeyJ', noteName: 'J', ping: true, pingKey: 'KeyX', pingName: 'X', acts: true, foes: true, foeView: 'auf', foeX: 112, foeY: 128, foeZoom: 80, foeOpen: false,
     view: 'roll20', viewLast: 'neu', viewShow: 'roll20', eyeX: 62, eyeY: 74, viewKey: 'F8', viewName: 'F8', iconW: 'a', iconE: 'a', iconS: 'a', iconA: 'a' };
   const prefs = { ...DEFAULTS };
   try {
@@ -249,6 +249,30 @@
     .win .hiddenitem{border:1px dashed #d9b45a}
     .win details{margin-top:10px;color:#a9b8bd;font-size:12px}.win summary{cursor:pointer}
     .win :focus-visible,.jot :focus-visible{outline:2px solid #d9b45a;outline-offset:1px}
+    .foes{position:fixed;width:330px;max-height:calc((100vh - var(--top,128px) - 14px) / var(--fz,.8));transform:scale(var(--fz,.8));transform-origin:0 0;display:flex;flex-direction:column;box-sizing:border-box;
+      background:#151f22f5;color:#fff;border:1px solid #7d8c92;border-radius:8px;box-shadow:0 6px 24px #000a;font:14px/1.45 sans-serif;pointer-events:auto;z-index:5}
+    .foes[hidden],.foes [hidden],button.foetab[hidden]{display:none!important}
+    .foes button{position:static;flex:none;width:auto;height:26px;min-width:26px;padding:0 7px;border-radius:4px;font-size:13px}
+    .foes .grip{display:flex;align-items:center;gap:4px;padding:7px 8px;border-bottom:1px solid #7d8c9266;cursor:move;touch-action:none;user-select:none}
+    .foes .grip b{flex:1;font:700 16px Georgia,serif}
+    .foes .grip button[aria-pressed=true]{background:#d9b45a;color:#151f22}
+    .foes .scroll{overflow:auto;padding:6px;overscroll-behavior:contain}
+    .foe1{margin-bottom:6px;background:#1f2c31;border:1px solid #33454f;border-radius:6px;overflow:hidden}.foe1:last-child{margin:0}
+    .foe1.now{border-color:#dfe3e4;box-shadow:0 0 0 1px #dfe3e4}
+    .foe1 .top{display:flex;align-items:center;gap:8px;padding:6px 8px;cursor:pointer}
+    .foe1 .top .face{position:relative;flex:none;width:38px;height:38px;overflow:hidden;border-radius:4px;background:#8f1d1d;display:flex;align-items:center;justify-content:center;font-weight:700}
+    .foe1 .face img,.foe1 .face video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+    .foe1 .who{flex:1;min-width:0}.foe1 .who b{display:block;font:700 16px/1.2 Georgia,serif;overflow-wrap:anywhere}.foe1 .who small{color:#a9b8bd;font-size:12px}
+    .foe1 .life{display:flex;align-items:center;gap:5px;padding:3px 8px}.foe1 .life span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.foe1 .life em{font-style:normal;font-weight:700}
+    .foe1 .life input{flex:none;width:46px;height:26px}.foe1 .life.dead span{text-decoration:line-through;opacity:.6}
+    .foe1 .life .hurt{background:#8f1d1d}.foe1 .life .heal{background:#1f6b3a}
+    .foe1 .body{padding:4px 10px 10px}.foe1 .body h4{margin:10px 0 3px;padding-bottom:2px;border-bottom:1px solid #d9b45a;color:#d9b45a;font:700 15px Georgia,serif}
+    .foe1 p{margin:3px 0;overflow-wrap:anywhere;white-space:pre-line}.foe1 p b{color:#ecdcb2}.foe1 .kind{font-style:italic;color:#c3ced2}
+    .foe1 .abil{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin:8px 0;text-align:center;font-size:12px}
+    .foe1 .abil b{display:block;color:#d9b45a}.foe1 .abil button{width:100%;min-width:0;height:22px;margin-top:3px;padding:0;font-size:12px}
+    .foe1 .roll{display:inline-block;height:auto;min-height:22px;margin:2px 4px 2px 0;padding:1px 7px;background:#2c2618;border-color:#d9b45a;font-size:12px}
+    .foes :focus-visible{outline:2px solid #d9b45a;outline-offset:1px}
+    button.foetab{position:fixed;right:auto;width:auto;height:32px;padding:0 11px;border-radius:16px;border-color:#d9b45a;background:#2c2618;font-size:13px;z-index:5}
     @keyframes pulse{0%,100%{opacity:0}50%{opacity:1}}
     @media (prefers-reduced-motion:reduce){.card,.bar,.rim,.pic{transition:none}button.call::before{animation:none}}`;
   const bar = document.createElement('div');
@@ -1189,6 +1213,7 @@
       heading('Zurücksetzen'),
       sure('Mein Interface zurücksetzen', resetMine)
     ];
+    if (model.gm) rows.splice(rows.length - 2, 0, heading('Gegnerbögen'), tick('Gegnerbögen im Kampf öffnen', 'foes'));
     if (model.gm) rows.push(sure('Mod-Einstellungen zurücksetzen', resetMod));
     if (model.gm) rows.unshift(wide('wide mod', 'Einstellungen der Mod mit Erklärung', () => { setPop.hidden = true; toggleCfg(true); }));
     if (model.gm) rows.push(wide('wide', 'SL-Menü im Chat öffnen', () => { say('!leiste'); setPop.hidden = true; }));
@@ -1618,6 +1643,7 @@
     const o = JSON.parse(decodeURIComponent(p.got.join('')));
     if (!o || typeof o !== 'object' || Array.isArray(o)) return;
     if (o.cfg) { fillCfg(o.cfg); return; }
+    if (o.foe) { readFoe(o.foe); return; }
     if (o.ok || o.no) {
       if (o.no && saving.has(o.no)) tell('Nicht gespeichert. Dein Text ist noch da. Den Grund nennt der Chat.', 6000);
       saved(o.ok || o.no, Boolean(o.ok));
@@ -1631,6 +1657,229 @@
     const mine = o.edit && jr.want === o.edit && jr.list.get(o.edit);
     if (mine && !win.hidden) openEditor(mine);
     else fillList();
+  };
+
+  // ---------- Gegnerbögen (nur SL): kompakte Wertekästen aller NSC der Zugreihenfolge ----------
+  const foeWin = div('foes');
+  foeWin.hidden = true;
+  foeWin.setAttribute('role', 'region');
+  foeWin.setAttribute('aria-label', 'Gegnerbögen');
+  const foeTab = document.createElement('button');
+  foeTab.className = 'foetab';
+  foeTab.hidden = true;
+  const foeData = new Map(); // Bogen -> Werte
+  const foeAsked = new Map(); // Bogen -> Zeit der letzten Anfrage
+  const foeShut = new Set(); // zugeklappte Bögen
+  let foeCards = new Map();
+  let foeSig = '';
+  let foeTurn = '';
+  let foeCount = 0;
+  const plus = (n) => (n < 0 ? `−${-n}` : `+${n}`);
+  const setFoeView = (v) => { prefs.foeView = v; savePrefs(); showFoes(); };
+  const foeBtn = (text, title, fn) => {
+    const b = document.createElement('button');
+    b.textContent = text;
+    b.title = title;
+    b.setAttribute('aria-label', title);
+    b.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
+    return b;
+  };
+  const foeTitle = document.createElement('b');
+  const foeSmall = foeBtn('–', 'Gegnerbögen minimieren', () => setFoeView(prefs.foeView === 'klein' ? 'auf' : 'klein'));
+  const foeLoud = foeBtn('👁', 'Würfe offen zeigen', () => { prefs.foeOpen = !prefs.foeOpen; savePrefs(); showFoes(); });
+  const zoomFoes = (by) => { prefs.foeZoom = Math.max(50, Math.min(120, prefs.foeZoom + by)); savePrefs(); placeFoes(); };
+  const foeGrip = div('grip', foeTitle, foeLoud, foeBtn('A−', 'Gegnerbögen kleiner', () => zoomFoes(-10)), foeBtn('A+', 'Gegnerbögen größer', () => zoomFoes(10)),
+    foeBtn('⟳', 'Bögen neu lesen', () => askFoes([...foeCards.values()].map((c) => c.id), true)), foeSmall, foeBtn('✕', 'Gegnerbögen ausblenden', () => setFoeView('zu')));
+  const foeList = div('scroll');
+  foeWin.append(foeGrip, foeList);
+  foeTab.addEventListener('click', () => setFoeView('auf'));
+
+  // Immer ganz im Bild halten, auch nach einer Änderung der Fenstergröße
+  const placeFoes = () => {
+    const z = prefs.foeZoom / 100;
+    const x = Math.max(0, Math.min(window.innerWidth - 330 * z, prefs.foeX));
+    const y = Math.max(0, Math.min(window.innerHeight - 60, prefs.foeY));
+    [foeWin, foeTab].forEach((el) => { el.style.left = `${x}px`; el.style.top = `${y}px`; });
+    foeWin.style.setProperty('--fz', z);
+    foeWin.style.setProperty('--top', `${y}px`);
+  };
+  let foeDrag = null;
+  foeGrip.addEventListener('pointerdown', (e) => {
+    if (e.button || e.target.closest('button')) return;
+    const r = foeWin.getBoundingClientRect();
+    foeDrag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+    foeGrip.setPointerCapture(e.pointerId);
+  });
+  foeGrip.addEventListener('pointermove', (e) => {
+    if (!foeDrag) return;
+    prefs.foeX = e.clientX - foeDrag.dx;
+    prefs.foeY = e.clientY - foeDrag.dy;
+    placeFoes();
+  });
+  ['pointerup', 'pointercancel'].forEach((t) => foeGrip.addEventListener(t, () => {
+    if (!foeDrag) return;
+    foeDrag = null;
+    prefs.foeX = Math.round(parseFloat(foeWin.style.left));
+    prefs.foeY = Math.round(parseFloat(foeWin.style.top));
+    savePrefs();
+  }));
+  window.addEventListener('resize', placeFoes);
+
+  const askFoes = (ids, fresh) => {
+    const now = performance.now();
+    const need = [...new Set(ids)].filter((id) => id && id !== '-' && (fresh || (!foeData.has(id) && now - (foeAsked.get(id) || -1e9) > 10000)));
+    if (!need.length) return;
+    need.forEach((id) => foeAsked.set(id, now));
+    say(`!leiste bogen${fresh ? ' neu' : ''} ${need.slice(0, 20).join(' ')}`);
+  };
+  const readFoe = (f) => {
+    if (!f || !f.i) return;
+    foeData.set(f.i, f);
+    showFoes();
+  };
+  // Eine Zeile je Figur: TP ansehen, Schaden und Heilung eintragen
+  const lifeRow = (w) => {
+    const row = div('life');
+    const name = document.createElement('span');
+    const hp = document.createElement('em');
+    const n = document.createElement('input');
+    n.setAttribute('aria-label', `TP-Änderung für ${w.n}`);
+    const go = (kind) => {
+      if (!/^\d{1,4}$/.test(n.value.trim()) || !Number(n.value)) { n.focus(); return; }
+      say(`!leiste ${kind} ${w.i} ${n.value.trim()}`);
+      n.value = '';
+    };
+    const hurt = foeBtn('−', `Schaden für ${w.n}`, () => go('schaden'));
+    const heal = foeBtn('+', `Heilung für ${w.n}`, () => go('heilen'));
+    hurt.classList.add('hurt');
+    heal.classList.add('heal');
+    n.addEventListener('keydown', (e) => { if (e.key === 'Enter') go('schaden'); });
+    row.append(name, hp, n, hurt, heal);
+    return { row, name, hp };
+  };
+  const fact = (name, text) => {
+    const p = document.createElement('p');
+    const b = document.createElement('b');
+    b.textContent = `${name} `;
+    p.append(b, text);
+    return p;
+  };
+  const statBlock = (f, tok) => {
+    const roll = (what) => say(`!leiste npcwurf ${tok()} ${what}${prefs.foeOpen ? ' offen' : ''}`);
+    const rollBtn = (text, title, what) => { const b = foeBtn(text, title, () => roll(what)); b.classList.add('roll'); return b; };
+    if (f.none) return [fact('Kein Bogen lesbar.', 'Der Bogen fehlt oder lässt sich nicht auslesen.')];
+    const out = [];
+    if (f.ty) { const k = div('kind'); k.textContent = f.ty; out.push(k); }
+    const facts = (list) => list.filter((x) => x[1]).forEach(([n, t]) => out.push(fact(n, t)));
+    facts([['Rüstungsklasse', f.ac && `${f.ac}${f.acx ? ` (${f.acx})` : ''}`], ['Trefferpunkte', f.hp && `${f.hp}${f.hpf ? ` (${f.hpf})` : ''}`], ['Bewegungsrate', f.sp]]);
+    out.push(div('abil', ...['STÄ', 'GES', 'KON', 'INT', 'WEI', 'CHA'].map((n, i) => {
+      const [score, mod, save] = f.ab[i];
+      const b = document.createElement('b');
+      b.textContent = n;
+      return div('', b, `${score}`, foeBtn(plus(mod), `Probe ${n}`, () => roll(`a${i}`)), foeBtn(`R ${plus(save)}`, `Rettungswurf ${n}`, () => roll(`s${i}`)));
+    })));
+    if (f.sk.length) {
+      const p = fact('Fertigkeiten', '');
+      p.append(...f.sk.map(([n, v], i) => rollBtn(`${n} ${plus(v)}`, `${n} würfeln`, `f${i}`)));
+      out.push(p);
+    }
+    facts([['Schadensanfälligkeiten', f.vu], ['Schadensresistenzen', f.re], ['Schadensimmunitäten', f.im], ['Zustandsimmunitäten', f.ci], ['Sinne', f.se], ['Sprachen', f.la], ['Herausforderungsgrad', f.cr]]);
+    f.sec.forEach((s, si) => {
+      const h = document.createElement('h4');
+      h.textContent = s.t;
+      out.push(h, ...s.a.map((a, ai) => {
+        const p = fact(a.n ? `${a.n}.` : '', '');
+        const hits = [a.hit !== undefined && `Angriff ${plus(a.hit)}`, ...(a.dmg || []).map((d) => `${d.d} ${d.t}`.trim())].filter(Boolean);
+        if (hits.length) p.append(rollBtn(`🎲 ${hits.join(' · ')}`, `${a.n} würfeln`, `x${si}.${ai}`));
+        p.append([a.r && `Reichweite ${a.r.replace(/\.$/, '')}. `, a.x].filter(Boolean).join(''));
+        return p;
+      }));
+    });
+    return out;
+  };
+  // Den echten Bogen öffnen. Klappt das nicht direkt, kommt ein Link in den Chat.
+  const openSheet = (id) => {
+    try { window.Campaign.characters.get(id).view.showDialog(); } catch (e) { say(`!leiste bogenlink ${id}`); tell('Der Link zum Bogen steht im Chat.', 4000); }
+  };
+  const makeFoe = (key, id) => {
+    const face = div('face');
+    const name = document.createElement('b');
+    const info = document.createElement('small');
+    const link = foeBtn('↗', 'Ganzen Bogen öffnen', () => openSheet(id));
+    link.hidden = id === '-';
+    const fold = foeBtn('▾', 'Bogen auf- oder zuklappen', () => { if (foeShut.has(key)) foeShut.delete(key); else foeShut.add(key); showFoes(); });
+    const top = div('top', face, div('who', name, info), link, fold);
+    top.addEventListener('click', () => fold.click());
+    const lives = div('lives');
+    const body = div('body');
+    return { id, el: div('foe1', top, lives, body), pic: face, name, info, fold, lives, body, rows: new Map(), tok: '', shown: null };
+  };
+
+  const showFoes = () => {
+    // Gleiche NSC teilen sich einen Bogen, jede Figur behält ihre eigenen TP. Ohne Bogen zählt die Figur selbst.
+    const groups = new Map();
+    if (model.gm && prefs.foes && !model.off) {
+      model.list.forEach((m) => (m.who || []).filter((w) => w.c).forEach((w) => {
+        const key = w.c === '-' ? w.i : w.c;
+        if (!groups.has(key)) groups.set(key, { id: w.c, m, who: [], now: false });
+        const g = groups.get(key);
+        if (!g.who.some((x) => x.i === w.i)) g.who.push(w);
+        if (m.active) { g.now = true; g.m = m; }
+      }));
+    }
+    const count = groups.size;
+    if (count && !foeCount) prefs.foeView = 'auf'; // neuer Kampf: Bögen öffnen sich von selbst
+    foeCount = count;
+    foeWin.hidden = !count || prefs.foeView === 'zu';
+    foeTab.hidden = !count || prefs.foeView !== 'zu';
+    if (!count) { foeCards.forEach((c) => c.el.remove()); foeCards = new Map(); foeShut.clear(); foeSig = ''; foeTurn = ''; return; }
+    foeTab.textContent = `📜 Gegnerbögen (${count})`;
+    foeTab.title = 'Gegnerbögen einblenden';
+    foeTitle.textContent = `Gegner (${count})`;
+    const slim = prefs.foeView === 'klein';
+    foeSmall.textContent = slim ? '▢' : '–';
+    foeSmall.title = slim ? 'Gegnerbögen vergrößern' : 'Gegnerbögen minimieren';
+    foeSmall.setAttribute('aria-label', foeSmall.title);
+    foeLoud.setAttribute('aria-pressed', String(prefs.foeOpen));
+    placeFoes();
+    askFoes([...groups.values()].map((g) => g.id));
+    foeCards.forEach((c, k) => { if (!groups.has(k)) { c.picId = null; c.el.remove(); foeCards.delete(k); } });
+    groups.forEach((g, k) => {
+      let c = foeCards.get(k);
+      if (!c) { c = makeFoe(k, g.id); foeCards.set(k, c); }
+      const f = foeData.get(g.id);
+      setPicture(c, g.m);
+      c.tok = g.who[0].i;
+      c.name.textContent = (f && f.n) || g.who[0].n.replace(/ \d+$/, '');
+      c.info.textContent = [f && f.ac && `RK ${f.ac}`, `Initiative ${g.m.value}`, g.m.hidden && 'verdeckt'].filter(Boolean).join(' · ');
+      c.el.classList.toggle('now', g.now);
+      const shut = slim || foeShut.has(k);
+      c.fold.textContent = shut ? '▸' : '▾';
+      c.fold.hidden = slim;
+      c.body.hidden = shut;
+      g.who.forEach((w) => {
+        if (!c.rows.has(w.i)) { const r = lifeRow(w); c.rows.set(w.i, r); c.lives.append(r.row); }
+        const r = c.rows.get(w.i);
+        r.name.textContent = w.n;
+        r.hp.textContent = w.h ? `${w.h} TP` : 'ohne TP';
+        r.row.classList.toggle('dead', /^0(\/|$)/.test(w.h || ''));
+      });
+      c.rows.forEach((r, i) => { if (!g.who.some((w) => w.i === i)) { r.row.remove(); c.rows.delete(i); } });
+      const want = g.id === '-' ? 'ohne' : f || 'warten';
+      if (c.shown !== want) {
+        c.shown = want;
+        c.body.replaceChildren(...(f && g.id !== '-' ? statBlock(f, () => c.tok) : [fact('', g.id === '-' ? 'Mit diesem Token ist kein Bogen verknüpft.' : 'Bogen wird gelesen …')]));
+      }
+    });
+    const order = [...groups.keys()].join();
+    if (order !== foeSig) { foeSig = order; foeList.append(...[...groups.keys()].map((k) => foeCards.get(k).el)); }
+    // Wer am Zug ist, rückt ins Bild, außer die SL bedient das Fenster gerade
+    const now = [...groups].find(([, g]) => g.now);
+    const turn = now ? `${now[0]}|${now[1].m.key}|${model.round}` : '';
+    if (turn !== foeTurn) {
+      foeTurn = turn;
+      if (now && !foeWin.hidden && !foeWin.matches(':hover') && !foeWin.contains(root.activeElement)) foeList.scrollTop = foeCards.get(now[0]).el.offsetTop - foeList.offsetTop - 6;
+    }
   };
 
   // ---------- Einstellungen der Mod mit Erklärung (nur SL) ----------
@@ -1816,7 +2065,7 @@
     });
     box.addEventListener('blur', () => close(true));
   };
-  root.append(css, band, bar, win, cfgWin, jot);
+  root.append(css, band, bar, foeWin, foeTab, win, cfgWin, jot);
 
   const okUrl = (u) => {
     try { const x = new URL(u); return x.protocol === 'https:' && /(^|\.)(d20\.io|roll20\.net|amazonaws\.com)$/.test(x.hostname); } catch (e) { return false; }
@@ -1943,6 +2192,7 @@
     host.style.display = model.off || !hasBar() ? 'none' : 'block'; // bleibt auch ohne Kampf stehen
     const keep = new Set(list.map((m) => m.key));
     cards.forEach((c, k) => { if (!keep.has(k)) { c.picId = null; c.el.remove(); cards.delete(k); } });
+    showFoes();
     if (model.off) return;
     showRound();
     if (!cardPop.hidden && !list.some((m) => m.key === cardKey && m.who)) cardPop.hidden = true;

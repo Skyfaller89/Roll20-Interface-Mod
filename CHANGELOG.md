@@ -4,6 +4,14 @@ Mod und Browser-Skript zählen getrennt. Bis 4.x hieß das Projekt „IniLeiste�
 
 ## Noch nicht freigegeben
 
+### Mod 8.0 · Browser-Skript 9.0 (gleicher Zweig)
+
+- **Gegnerbögen für die SL:** Sobald NSC in der Zugreihenfolge stehen, öffnet sich ein kompaktes Fenster mit ihren Wertekästen, nach dem Vorbild von D&D Beyond. Gleiche NSC teilen sich einen Bogen, die TP bleiben je Figur getrennt.
+- Fenster minimieren, ausblenden, verschieben und in der Größe ändern. Einzelne Bögen lassen sich zuklappen. Wer am Zug ist, rückt ins Bild.
+- Schaden und Heilung eintragen, Proben, Rettungswürfe, Fertigkeiten und Angriffe direkt aus dem Bogen würfeln, verdeckt oder offen.
+- Liest die Bögen 2014 und 2024. Spieler bekommen davon nichts.
+- **Tests:** Attrappe teilt große Pakete jetzt auf wie die echte Mod.
+
 ### Mod 7.3 (gleicher Zweig)
 
 - **Zustände am Token:** Zustände aus der Leiste erscheinen als Statussymbol am Token, bis 9 Runden mit Restdauer. Gegner bekommen nur Symbole, wenn ihre Zustände nicht verborgen sind. Neue Einstellung „Zustände am Token zeigen“.

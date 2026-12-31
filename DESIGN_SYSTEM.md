@@ -47,6 +47,12 @@ Pointer und Ping: Farbe des Spielers in Roll20, Ersatz `#e02b2b`.
 - Verletzungen: Das Porträt füllt sich von unten rot (ab ½, ab ¼, bei 0 TP). Besiegte sind grau mit ✕.
 - Zustände: kleine Symbole mit Restrunden, höchstens drei, danach „+n“.
 
+## Gegnerbögen
+
+- Fenster 330 px breit, Standard 80 %, von 50 bis 120 % einstellbar. Startplatz links unter der Leiste, verschiebbar.
+- Aufbau wie ein Wertekasten: Kopf mit Bild, Name, RK und Initiative, TP je Figur, Attribute, Eigenschaften, Aktionen. Überschriften in Gold.
+- Würfelbare Werte sind Knöpfe mit goldenem Rand. Wer am Zug ist, hat einen hellen Rahmen.
+
 ## Icons
 
 - Raster 32 × 32, SVG in Einzelpfaden, einzeln als SVG und PNG in `medien/icons/`. Maßgeblich ist `UI_ICONS` im Browser-Skript, `medien/icons/export.py` holt die Dateien daraus.

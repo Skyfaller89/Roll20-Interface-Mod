@@ -32,6 +32,7 @@ Interface Update (früher „IniLeiste“) ist eine Erweiterung für Roll20. Sie
 - Icon-Set der neuen Oberfläche: „Abenteuer“ in Weiß.
 - Pointer und Ping nutzen die Roll20-Farbe des jeweiligen Spielers. Die Tasten sind frei wählbar.
 - Ein verdeckter Gegner wird den Spielern weder angezeigt noch auf andere Weise verraten. Ist alles sichtbar, ist einfach die nächste Figur am Zug.
+- Gegnerbögen für die SL nach dem Vorbild von D&D Beyond: Sie öffnen sich mit der Initiative, kleiner dargestellt, minimierbar und ausblendbar.
 - Zustände stehen in der Leiste **und** als Symbol am Token.
 - Spieler sehen im Journal nur Quests, von der SL Geteiltes und die Einträge der Gruppe.
 
@@ -39,7 +40,7 @@ Interface Update (früher „IniLeiste“) ist eine Erweiterung für Roll20. Sie
 
 **Leiste:** Porträts mit Initiativewert, Rundenzähler, Zug vor/zurück, Sortieren, Werte ändern, eigene Einträge, Gruppen gleicher Gegner, verdeckte Gegner nur für die SL, Verletzungsgrad, Zustände mit Dauer, Verstärkung ab Runde X, Zug-Timer.
 
-**Kampf:** Heiltränke, Initiative würfeln, Aktionen abhaken, Konzentrations-Wächter, Todesrettungswürfe, Flächenschaden mit Rettungswürfen aus beiden Bögen.
+**Kampf:** Heiltränke, Initiative würfeln, Aktionen abhaken, Konzentrations-Wächter, Todesrettungswürfe, Flächenschaden mit Rettungswürfen aus beiden Bögen, Gegnerbögen mit Würfen für die SL.
 
 **Karte:** Marker um das Token am Zug, Pointer mit Leuchtspur, Ping-Animation.
 

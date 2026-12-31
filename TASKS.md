@@ -8,9 +8,9 @@ Status: `offen` · `in Arbeit (KI, Datum)` · `wartet auf Nutzer` · `erledigt`
 |---|---|---|
 | T1 | Ergebnisse des Praxistests sammeln (Liste unten) | wartet auf Nutzer |
 | T2 | Zeit-Funktion: Kalender oder Zug-Timer, was soll anders werden? | wartet auf Nutzer |
-| T7 | Mod 7.3 / Browser-Skript 8.1 in einer Spielkopie testen und freigeben oder ablehnen (Liste unten) | wartet auf Nutzer |
+| T7 | Mod 8.0 / Browser-Skript 9.0 in einer Spielkopie testen und freigeben oder ablehnen (Liste unten) | wartet auf Nutzer |
 
-### Test der Fassung 7.3 / 8.1 zu T7
+### Test der Fassung 8.0 / 9.0 zu T7
 
 - [ ] Beide Teile aktualisiert, Leiste erscheint bei SL und Spieler
 - [ ] Vorhandenes Journal, Beute und Kalender sind vollständig
@@ -18,6 +18,10 @@ Status: `offen` · `in Arbeit (KI, Datum)` · `wartet auf Nutzer` · `erledigt`
 - [ ] Verdeckter Gegner am Zug: beim Spieler ändert sich nichts, auch nicht die Rundenzahl
 - [ ] Zustand geben: Symbol erscheint am Token, zählt mit und verschwindet am Ende
 - [ ] Eigene Statussymbole am Token bleiben dabei stehen
+- [ ] Gegnerbögen öffnen sich, wenn NSC Initiative haben, beim Spieler nicht
+- [ ] Werte mit dem echten Bogen vergleichen, je ein NSC mit Bogen 2014 und 2024
+- [ ] Gegnerbögen minimieren, ausblenden, verschieben, Größe ändern
+- [ ] Aus dem Gegnerbogen würfeln, Schaden eintragen, ganzen Bogen öffnen (↗)
 - [ ] SL-Pointer auf einer anderen Seite: beim Spieler nichts zu sehen
 - [ ] SL-Markierung auf der Karte: der Spieler sieht sie nicht
 - [ ] Getrennte Gruppen: Jeder sieht nur seine Seite
@@ -53,6 +57,7 @@ T5, T6 und T9 sind Vorschläge, der Nutzer hat sie nicht beauftragt.
 ## Zuletzt erledigt
 
 - **T8:** Verdeckte Züge verraten sich nicht über die Rundenzahl, sonst läuft alles normal weiter (Mod 7.2, 31.12.2026)
+- **T11:** Gegnerbögen für die SL (Mod 8.0, Browser-Skript 9.0, 31.12.2026)
 - **T10:** Zustände erscheinen als Symbol am Token (Mod 7.3, 31.12.2026)
 - **T4:** Audit und Sicherheitstest brechen bei schlechten Werten ab (31.12.2026)
 - Gegenseitiges Code-Review 7.1 / 8.1, noch nicht freigegeben (31.12.2026)

@@ -1,4 +1,4 @@
-/* Interface Update 7.3 (frueher IniLeiste) - Mod-Teil. Laeuft nur zusammen mit dem Browser-Skript in Tampermonkey
+/* Interface Update 8.0 (frueher IniLeiste) - Mod-Teil. Laeuft nur zusammen mit dem Browser-Skript in Tampermonkey
  * Chat: !leiste  (oeffnet das Menue, nur fuer den SL)
  */
 /* global IniLeiste, on, state, Campaign, getObj, findObjs, createObj, sendChat, sendPing, playerIsGM, log, randomInteger, getSheetItem */
@@ -248,7 +248,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
         fx: secret ? [] : effectsOf(keyOf(e)).map((f) => ({ n: f.n, l: f.l })),
         ds: tok && S().ds[tok.id] ? { s: S().ds[tok.id].s, f: S().ds[tok.id].f, x: S().ds[tok.id].x || undefined } : undefined,
         re: Boolean(tok) && !secret && usedOf(tok.id).includes('r'),
-        who: full && tok ? [{ i: tok.id, n: tok.get('name') || 'Token', h: hpText(tok), u: usedOf(tok.id) }] : undefined,
+        who: full && tok ? [{ i: tok.id, n: tok.get('name') || 'Token', h: hpText(tok), u: usedOf(tok.id), c: markerRole(tok) === 'npc' ? tok.get('represents') || '-' : undefined }] : undefined,
         count: 1,
         nth: 0,
         reinf: tok && hidden ? S().reinf[tok.id] || 0 : 0,
@@ -1076,6 +1076,175 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
       }
     });
     showArea(b);
+  };
+
+  // ---------- Gegnerboegen fuer die Spielleitung ----------
+  // Liest den Wertekasten eines NSC aus dem Bogen 2014 (einzelne Attribute) oder 2024 (alles in "store").
+  const AB = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
+  const SKILLS = { acrobatics: 'Akrobatik', animal_handling: 'Mit Tieren umgehen', arcana: 'Arkane Kunde', athletics: 'Athletik', deception: 'Täuschen', history: 'Geschichte', insight: 'Motiv erkennen',
+    intimidation: 'Einschüchtern', investigation: 'Nachforschungen', medicine: 'Heilkunde', nature: 'Naturkunde', perception: 'Wahrnehmung', performance: 'Auftreten', persuasion: 'Überzeugen',
+    religion: 'Religion', sleight_of_hand: 'Fingerfertigkeit', stealth: 'Heimlichkeit', survival: 'Überlebenskunst' };
+  const plain = (t, n) => String(t === undefined || t === null ? '' : t).replace(/<br\s*\/?>|<\/(?:p|div|li)>/gi, '\n').replace(/<[^>]*>/g, '')
+    .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim().slice(0, n);
+  const modOf = (score) => Math.floor((score - 10) / 2);
+  const whole = (v) => (/^\s*[+-]?\d+\s*$/.test(String(v)) ? Number(v) : null);
+  // Uebungsbonus nach Herausforderungsgrad: bis 4 +2, danach alle vier Stufen eins mehr
+  const profOf = (cr) => {
+    const m = /^(\d+)(?:\/(\d+))?/.exec(String(cr).trim());
+    const n = m ? Number(m[1]) / Number(m[2] || 1) : 0;
+    return 2 + Math.max(0, Math.floor((Math.ceil(n) - 1) / 4));
+  };
+
+  const sheet2014 = (vals) => {
+    const get = (n) => vals.get(n);
+    const text = (n, max = 300) => plain(get(n), max);
+    const ab = AB.map((a) => {
+      const score = whole(get(SAVES[a][0]));
+      const mod = score === null ? 0 : modOf(score);
+      const save = whole(get(`npc_${a}_save`));
+      return [score === null ? 10 : score, mod, save === null ? mod : save];
+    });
+    const rows = (section) => {
+      const found = new Map();
+      vals.forEach((v, k) => {
+        const m = new RegExp(`^repeating_${section}_(.+?)_(name|description|attack_.+)$`).exec(k);
+        if (m) found.set(m[1], Object.assign(found.get(m[1]) || {}, { [m[2]]: v }));
+      });
+      const order = String(get(`_reporder_repeating_${section}`) || '').split(',').filter(Boolean).map((x) => x.toLowerCase());
+      const at = (id) => { const i = order.indexOf(id.toLowerCase()); return i < 0 ? 999 : i; };
+      return [...found].sort((a, b) => at(a[0]) - at(b[0])).map(([, r]) => {
+        const hit = /^(on|1)$/i.test(String(r.attack_flag || '')) ? whole(r.attack_tohit) : null;
+        const dmg = hit === null && !r.attack_damage ? [] : [[r.attack_damage, r.attack_damagetype], [r.attack_damage2, r.attack_damagetype2]]
+          .filter((x) => x[0] && x[0] !== '0').map((x) => ({ d: plain(x[0], 40), t: plain(x[1], 40) }));
+        return { n: plain(r.name, 100), x: plain(r.description, 3000), hit: hit === null ? undefined : hit, dmg: dmg.length ? dmg : undefined, r: hit === null ? undefined : plain(r.attack_range, 60) || undefined };
+      }).filter((r) => r.n || r.x);
+    };
+    const spells = new Map();
+    vals.forEach((v, k) => {
+      const m = /^repeating_spell-(cantrip|[1-9])_.+_spellname$/.exec(k);
+      if (m && v) spells.set(m[1], (spells.get(m[1]) || []).concat(plain(v, 60)));
+    });
+    const magic = [...spells].sort((a, b) => (a[0] === 'cantrip' ? 0 : a[0]) - (b[0] === 'cantrip' ? 0 : b[0])).map(([g, l]) => ({ n: g === 'cantrip' ? 'Zaubertricks' : `Grad ${g}`, x: l.sort().join(', ') }));
+    return { v: '2014', ty: text('npc_type'), ac: text('npc_ac', 20), acx: text('npc_actype', 60), hp: text('hp_max', 20), hpf: text('npc_hpformula', 40), sp: text('npc_speed'), ab,
+      sk: Object.keys(SKILLS).map((k) => [SKILLS[k], whole(get(`npc_${k}`))]).filter((x) => x[1] !== null),
+      vu: text('npc_vulnerabilities'), re: text('npc_resistances'), im: text('npc_immunities'), ci: text('npc_condition_immunities'), se: text('npc_senses'), la: text('npc_languages'), cr: text('npc_challenge', 20),
+      sec: [['Merkmale', rows('npctrait')], ['Zauber', magic], ['Aktionen', rows('npcaction')], ['Bonusaktionen', rows('npcbonusaction')], ['Reaktionen', rows('npcreaction')],
+        ['Legendäre Aktionen', rows('npcaction-l')], ['Mythische Aktionen', rows('npcaction-m')]] };
+  };
+
+  const sheet2024 = async (id, store) => {
+    const all = ((store.integrants || {}).integrants) || {};
+    const list = Object.keys(all).map((k) => Object.assign({ _id: k }, all[k])).filter((e) => e._enabled !== false).sort((a, b) => (Number(a.arrayPosition) || 0) - (Number(b.arrayPosition) || 0));
+    const of = (type) => list.filter((e) => e.type === type);
+    const flat = (e) => { const v = Number((e.valueFormula || {}).flatValue); return Number.isFinite(v) ? v : 0; };
+    // Hoechster Grundwert, dazu alle Zuschlaege
+    const total = (rows) => {
+      const base = rows.filter((e) => /^Set/.test(e.calculation || ''));
+      return base.length ? Math.max(...base.map(flat)) + rows.filter((e) => e.calculation === 'Modify').reduce((n, e) => n + flat(e), 0) : null;
+    };
+    const npc = store.npc || {};
+    const about = (store.about || {}).characteristics || {};
+    const pb = profOf(npc.challengeRating);
+    const factor = (l) => ({ Proficient: 1, Expertise: 2, Double: 2, Half: 0.5 }[l] || 0);
+    const full = (a) => SAVES[a][0].replace(/^./, (c) => c.toUpperCase());
+    const scores = AB.map((a) => { const v = total(of('Ability Score').filter((e) => e.ability === full(a))); return v === null ? 10 : v; });
+    const modBy = (name) => { const i = AB.findIndex((a) => full(a) === name); return i < 0 ? null : modOf(scores[i]); };
+    const prof = (cat, name) => Math.max(0, ...of('Proficiency').filter((e) => e.category === cat && String(e.proficiency).toLowerCase() === name.toLowerCase()).map((e) => factor(e.proficiencyLevel)));
+    const SKILL_AB = { acrobatics: 'dex', animal_handling: 'wis', arcana: 'int', athletics: 'str', deception: 'cha', history: 'int', insight: 'wis', intimidation: 'cha', investigation: 'int', medicine: 'wis', nature: 'int',
+      perception: 'wis', performance: 'cha', persuasion: 'cha', religion: 'int', sleight_of_hand: 'dex', stealth: 'dex', survival: 'wis' };
+    const defense = (kind, field) => [...new Set(of('Defense').filter((e) => e.defense === kind && e[field]).map((e) => plain(e[field], 60)))].join(', ');
+    const lengths = (type) => {
+      const names = [...new Set(of(type).map((e) => e.speed || e.sense || e.name).filter(Boolean))];
+      return names.map((n) => { const v = total(of(type).filter((e) => (e.speed || e.sense || e.name) === n)); return v === null ? '' : `${n === 'Walk' ? '' : `${plain(n, 40)} `}${v} ft.`; }).filter(Boolean).join(', ');
+    };
+    const attacks = await Promise.all(of('Attack').map(async (e) => {
+      const a = e.attack || {};
+      const usual = modBy(a.abilityBonus) !== null ? modBy(a.abilityBonus) : a.type === 'Ranged' ? modBy('Dexterity') : a.type === 'Melee' ? modBy('Strength') : 0;
+      // Der Bogen kennt den fertigen Wert. Nur wenn er ihn nicht nennt, wird gerechnet.
+      const known = e.shortID ? whole(await readSheet(id, `repeating_attack_${e.shortID}_atkbonus`)) : null;
+      const save = e.save && (e.save.saveAbility || Number(e.save.saveFlat));
+      const hit = /Save/.test(a.type || '') || e.autoHit ? null : known !== null ? known : usual + Math.floor(pb * factor(a.proficiencyLevel)) + (Number(a.bonus) || 0);
+      const dmg = of('Damage').filter((d) => d.parentID === e._id).map((d) => {
+        const plus = (Number(d._bonus) || 0) + (d.ability === 'auto' ? usual : modBy(d.ability) || 0);
+        const dice = Number(d._diceCount) && d.diceSize ? `${Number(d._diceCount)}${plain(d.diceSize, 5)}` : '';
+        return { d: dice ? `${dice}${plus ? (plus > 0 ? `+${plus}` : plus) : ''}` : String(plus), t: plain(d.damageType, 40) };
+      }).filter((d) => d.d !== '0');
+      const dc = save && Number(e.save.saveFlat) ? ` ${plain(e.save.saveAbility, 20)}, SG ${Number(e.save.saveFlat)}.` : '';
+      return { k: e.actionType || 'Action', p: Number(e.arrayPosition) || 0, n: plain(e.name, 100), hit: hit === null ? undefined : hit, dmg: dmg.length ? dmg : undefined, r: plain(e.range || e._reachText, 60) || undefined,
+        x: [dc && `Rettungswurf:${dc}`, plain(e.description, 3000), save && plain(e.save.onFail, 1000), save && plain(e.save.onSucceed, 1000)].filter(Boolean).join('\n') };
+    }));
+    const acts = attacks.concat(of('Action').map((e) => ({ k: e.actionType || 'Action', p: Number(e.arrayPosition) || 0, n: plain(e.name, 100), x: plain(e.description, 3000) })));
+    const kind = (...k) => acts.filter((e) => k.includes(e.k)).sort((a, b) => a.p - b.p).map(({ n, x, hit, dmg, r }) => ({ n, x, hit, dmg, r }));
+    const shownAc = whole(await readSheet(id, 'ac'));
+    const ac = shownAc !== null ? shownAc : total(of('Armor Class'));
+    const hp = total(of('Hit Points').filter((e) => e.hitpointType === 'Maximum'));
+    return { v: '2024', ty: [about.size, (store.character || {}).creatureType, about.alignment].filter(Boolean).map((x) => plain(x, 80)).join(', '), ac: ac === null ? '' : String(ac), acx: plain(npc.acNotes, 60),
+      hp: hp === null ? '' : String(hp), hpf: plain(npc.rollHP, 40), sp: lengths('Speed'), ab: AB.map((a, i) => [scores[i], modOf(scores[i]), modOf(scores[i]) + Math.floor(pb * prof('Saving Throw', full(a)))]),
+      sk: Object.keys(SKILLS).map((k) => [SKILLS[k], prof('Skill', k.replace(/_/g, ' ')), modOf(scores[AB.indexOf(SKILL_AB[k])])]).filter((x) => x[1]).map((x) => [x[0], x[2] + Math.floor(pb * x[1])]),
+      vu: defense('Vulnerability', 'damage'), re: defense('Resistance', 'damage'), im: defense('Immunity', 'damage'), ci: defense('Immunity', 'condition'), se: lengths('Sense'), la: of('Language').map((e) => plain(e.name, 40)).join(', '), cr: plain(npc.challengeRating, 20),
+      sec: [['Merkmale', of('Features').map((e) => ({ n: plain(e.name, 100), x: plain(e.description, 3000) })).filter((e) => e.n)], ['Aktionen', kind('Action', 'Free Action')], ['Bonusaktionen', kind('Bonus Action')],
+        ['Reaktionen', kind('Reaction')], ['Legendäre Aktionen', kind('Legendary')], ['Mythische Aktionen', kind('Mythic')]] };
+  };
+
+  const foeSheets = {};          // Bogen -> { at, data }, damit Wuerfe nicht jedes Mal neu lesen
+  const loadFoe = async (id) => {
+    const chr = getObj('character', id);
+    if (!chr) return null;
+    const vals = new Map();
+    findObjs({ _type: 'attribute', _characterid: id }).forEach((a) => {
+      vals.set(a.get('name'), a.get('current'));
+      if (a.get('name') === 'hp') vals.set('hp_max', a.get('max'));
+    });
+    let store = vals.get('store');
+    if (typeof store === 'string') { try { store = JSON.parse(store); } catch (e) { store = null; } }
+    const data = store && store.integrants ? await sheet2024(id, store) : sheet2014(vals);
+    data.sec = data.sec.map(([t, l]) => ({ t, a: l.slice(0, 40) })).filter((x) => x.a.length);
+    Object.assign(data, { i: id, n: plain(chr.get('name'), 80) });
+    foeSheets[id] = { at: Date.now(), data };
+    return data;
+  };
+  const sendFoes = (pid, ids, fresh) => {
+    [...new Set(ids)].slice(0, 20).forEach((id) => {
+      const have = foeSheets[id];
+      const ready = have && !fresh && Date.now() - have.at < 60000 ? Promise.resolve(have.data) : loadFoe(id);
+      ready.then((data) => sendJournal(pid, { foe: data || { i: id, none: 1 } })).catch((e) => { fail('Gegnerbogen', e); sendJournal(pid, { foe: { i: id, none: 1 } }); });
+    });
+  };
+  // Wurf aus dem Wertekasten. what: a0-a5 Probe, s0-s5 Rettungswurf, f<Nr> Fertigkeit, x<Abschnitt>.<Nr> Angriff
+  const rollFoe = async (tokId, what, open) => {
+    const tok = getObj('graphic', tokId);
+    const id = tok && tok.get('represents');
+    if (!id) return;
+    const data = (foeSheets[id] || {}).data || await loadFoe(id);
+    const m = /^([asfx])(\d{1,2})(?:\.(\d{1,2}))?$/.exec(what);
+    if (!data || !m) return;
+    const [, k, nr, sub] = m;
+    const n = Number(nr);
+    const row = k === 'x' ? ((data.sec[n] || {}).a || [])[Number(sub)] : null;
+    const bonus = k === 'a' ? (data.ab[n] || [])[1] : k === 's' ? (data.ab[n] || [])[2] : k === 'f' ? (data.sk[n] || [])[1] : row && row.hit;
+    if (k !== 'x' && bonus === undefined) return;
+    if (k === 'x' && !row) return;
+    const name = k === 'x' ? row.n : k === 'f' ? data.sk[n][0] : `${k === 'a' ? 'Probe' : 'Rettungswurf'} ${SAVES[AB[n]][1]}`;
+    const out = [];
+    let crit = false;
+    if (bonus !== undefined) {
+      const two = [randomInteger(20), randomInteger(20)];
+      crit = k === 'x' && two[0] === 20;
+      const sum = (d) => `${d} ${bonus < 0 ? '-' : '+'} ${Math.abs(bonus)} = <b>${d + bonus}</b>`;
+      out.push(`${k === 'x' ? 'Trifft: ' : ''}${sum(two[0])}${crit ? ' <b>Kritisch!</b>' : ''} <em>(zweiter W20: ${two[1] + bonus})</em>`);
+    }
+    ((row && row.dmg) || []).forEach((d) => {
+      // Bei einem kritischen Treffer werden die Wuerfel verdoppelt, feste Zuschlaege nicht
+      const hit = rollDamage(crit ? d.d.replace(/(\d*)([dw])(\d+)/gi, (x, c, w, s) => `${Number(c || 1) * 2}${w}${s}`) : d.d);
+      out.push(hit ? `Schaden: <b>${hit.sum}</b> ${esc(d.t)} <em>(${hit.text})</em>` : `Schaden: ${esc(d.d)} ${esc(d.t)}`);
+    });
+    if (!out.length) return;
+    // Offen nur, wenn die Spieler das Token sehen, und ohne Namen, den sie nicht kennen
+    const show = open && !isHidden(tok);
+    const who = show && !tok.get('showplayers_name') ? 'Gegner' : label(tok);
+    const html = `<b>${who}: ${esc(name)}</b><br>${out.join('<br>')}`;
+    if (show) sendChat(NAME, html, null, { noarchive: true });
+    else whisper(html);
   };
 
   // ---------- Heiltraenke ----------
@@ -2217,6 +2386,13 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
         break;
       }
       case 'markerliste': showMarkers(); return;
+      case 'bogen': sendFoes(msg.playerid, msg.content.trim().split(/\s+/).slice(2).filter((x) => x !== 'neu'), a === 'neu'); return;
+      case 'bogenlink': {
+        const chr = getObj('character', a);
+        if (chr) tell(msg.playerid, `[${esc(chr.get('name'))}](http://journal.roll20.net/character/${chr.id})`);
+        return;
+      }
+      case 'npcwurf': rollFoe(a, b, msg.content.trim().endsWith(' offen')).catch((e) => fail('Gegnerwurf', e)); return;
       case 'kamera': S().camera = !S().camera; break;
       case 'an': S().on = true; break;
       case 'aus': S().on = false; break;
@@ -2290,8 +2466,8 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     });
     setInterval(safeDraw, CFG.pollMs);   // faengt auch Aenderungen durch andere Mods ab
     safeDraw();
-    log(`${NAME} 7.3 bereit. Menue im Chat: !leiste`);
-    whisper('<b>Interface Update 7.3 läuft.</b> Menü: <b>!leiste</b>');
+    log(`${NAME} 8.0 bereit. Menue im Chat: !leiste`);
+    whisper('<b>Interface Update 8.0 läuft.</b> Menü: <b>!leiste</b>');
   });
 
   return { redraw: safeDraw, next };

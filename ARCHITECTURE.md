@@ -34,6 +34,8 @@ Ein Modul `InterfaceUpdate`, gegliedert in: Einstellungen (`CFG`), Daten lesen, 
 | `onChat()` | alle Befehle; Spielerbefehle stehen vor der SL-Prüfung, der Rest dahinter |
 | `remindScript()` | meldet nach 45 Sekunden, wem das Browser-Skript fehlt |
 
+**Gegnerbögen:** Das Browser-Skript fragt mit `bogen` nach den NSC, deren Bogen im SL-Modell unter `who[].c` steht. `loadFoe()` liest `sheet2014()` (einzelne Attribute) oder `sheet2024()` (Attribut `store`, Angriffe und RK bevorzugt über `getSheetItem`) und liefert für beide dieselbe Form. Nur die SL darf fragen und würfeln. Angezeigt wird in `showFoes()`, der Zustand des Fensters liegt in den persönlichen Einstellungen.
+
 **Statussymbole:** `syncMarks()` überträgt Zustände auf `statusmarkers` der Tokens, nur in dieser Richtung. `S().marks` merkt sich die eigenen Symbole, alle anderen bleiben unangetastet. Geschrieben wird nur bei Änderungen.
 
 **Zeichnen auf der Karte:** nur noch der Marker um das Token am Zug. Ein öffentlicher Marker (`pub`) liegt auf der eingestellten Ebene, ein zweiter (`gm`) auf der SL-Ebene, wenn ein Verdeckter dran ist. Animierte WebM drehen sich selbst und kosten keine Schreibzugriffe.
@@ -76,6 +78,7 @@ Abgeschirmte Bereiche (Shadow DOM), damit sich Roll20 und das Skript beim Ausseh
 | `tests/overlay_basis.py` | Leiste, Pointer, Ping, Journal, Entwürfe, Porträts | ja |
 | `tests/overlay_ansichten.py` | Ansichten, neue Oberfläche, Einstellungen | ja |
 | `tests/overlay_kampf.py` | Aktionen, Flächenschaden, Beute, Kalender | ja |
+| `tests/overlay_gegner.py` | Fenster der Gegnerbögen | ja |
 | `tests/mod.audit.js [Mod]` | Leerlauf, Geheimnisverrat, Robustheit | ja |
 | `tests/overlay_sicherheit.py [Skript]` | Schlüsselaustausch, Fälschungen, Wachstum des Chats | ja, Leerlauf nur als Ausgabe |
 

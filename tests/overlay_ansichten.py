@@ -88,7 +88,7 @@ with sync_playwright() as p:
     from subprocess import check_output
     O();n0=pg.evaluate('sent.length');B('Einstellungen der Mod mit').click();assert pg.evaluate('sent').pop()=='!leiste cfg';assert pg.get_by_text('werden geladen').is_visible()
     cfg=json.loads(check_output(['node','-e',"const s=require('fs').readFileSync('src/InterfaceUpdate.js','utf8');const t=eval(s.slice(s.indexOf('const SETTINGS = ')+17,s.indexOf('  const settingText')).trim().replace(/;$/,''));const v={scale:1.6,layer:'foreground',source:'token',turnTime:0,hpBar:3,markerSize:1.5,follow:false,camera:false,spin:false};console.log(JSON.stringify(t.map(x=>({g:x[0],k:x[1],n:x[2],x:x[3],o:x[4],v:x[1] in v?v[x[1]]:true}))))"]))
-    J=lambda no:(pg.evaluate(add,'INIJRN1:%d:1:1:%s:'%(no,urllib.parse.quote(json.dumps(dict(cfg=cfg)),safe=''))),pg.wait_for_timeout(150));J(901)
+    TL=(lambda t:[t[i:i+6000] for i in range(0,len(t),6000)])(urllib.parse.quote(json.dumps(dict(cfg=cfg)),safe=''));J=lambda no:([pg.evaluate(add,'INIJRN1:%d:%d:%d:%s:'%(no,i+1,len(TL),t)) for i,t in enumerate(TL)],pg.wait_for_timeout(150));J(901)
     C=pg.locator('.cfg');assert C.locator('.entry').count()==len(cfg)==18;pg.screenshot(path='tests/out/a9.png');last=lambda:pg.evaluate('sent').pop()
     C.get_by_role('button',name='Besiegte überspringen').click();assert last()=='!leiste stelle skip aus cfg';C.get_by_label('Balken mit den TP').select_option('1');assert last()=='!leiste stelle hpBar 1 cfg'
     q=C.get_by_label('Zug-Timer');q.fill('90');q.press('Enter');assert last()=='!leiste stelle turnTime 90 cfg';q=C.get_by_label('Größe des Markers');q.fill('99');q.press('Enter');assert last()=='!leiste stelle turnTime 90 cfg' and q.input_value()=='1.5'
