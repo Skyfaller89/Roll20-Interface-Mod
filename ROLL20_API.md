@@ -10,6 +10,7 @@
 - `Campaign().get('_release') === 'jumpgate'` unterscheidet neuen und alten Tisch: `pathv2` mit `x`/`y` statt `path` mit `left`/`top`.
 - `getSheetItem` kann nie antworten. Deshalb gibt es eine Zeitgrenze.
 - Änderungen der Zugreihenfolge durch die Mod lösen kein eigenes Ereignis aus. Deshalb wird jede Sekunde geprüft.
+- `Campaign().get('playerspecificpages')` ist `false` oder ordnet Spielern Seiten zu. Die Mod liest es als Objekt und als JSON-Text.
 - Klammern, `|` und `}` in Abfragen (`?{…}`) stören Roll20. Texte darin mit `esc()` behandeln.
 
 ## Chatbefehle
@@ -74,13 +75,13 @@ Geflüstert, im Chat ausgeblendet. Alle außer `INIKEY1` enden mit `K<Schlüssel
 | `jrev`, `jpin` | Stand des Journals, darf Markierungen setzen |
 | `list[]` | Figuren, siehe unten |
 
-`list[]`: `key`, `id` (nur SL), `active`, `side` (`ally`, `foe`, `other`), `value`, `label`, `src`, `alt` (Ersatzbild), `hidden`, `hurt` (0–3), `down`, `fx[]` (`n` Name, `l` Restrunden), `count`, `nth`, `reinf`, `ds` (Todesrettung), `re` (Reaktion), `who`.
+`list[]`: `key` (Spieler: laufende Nummer je Seite), `id` (nur SL), `active`, `side` (`ally`, `foe`, `other`), `value`, `label`, `src`, `alt` (Ersatzbild), `hidden`, `hurt` (0–3), `down`, `fx[]` (`n` Name, `l` Restrunden), `count`, `nth`, `reinf`, `ds` (Todesrettung), `re` (Reaktion), `who`.
 
 ### Journal-Pakete (`INIJRN1`)
 
-`{ all, set, loot }` alles · einzelne Einträge · `{ loot }` · `{ edit }` Bearbeiten erlaubt · `{ busy, n }` gerade gesperrt · `{ cfg }` Einstellungen.
+`{ all, set, loot }` alles · einzelne Einträge · `{ loot }` · `{ edit }` Bearbeiten erlaubt · `{ busy, n }` gerade gesperrt · `{ ok }` gespeichert · `{ no }` nicht gespeichert (jeweils mit der Kennung aus `j teil`) · `{ cfg }` Einstellungen.
 
-Browser → Mod: `!leiste j teil <Kennung> <Teil> <Teile> <Daten>` für Texte und Beute, dazu `j lade`, `sperre`, `frei`, `weg`, `pin`, `pinweg`, `quest`, `zeige` mit Nummer des Eintrags.
+Browser → Mod: `!leiste j teil <Kennung> <Teil> <Teile> <Daten>` für Texte und Beute, höchstens 40 Teile zu je 1500 Zeichen, unvollständige verfallen nach 60 Sekunden. Texte bestätigt die Mod mit `ok` oder `no`. Dazu `j lade` (höchstens alle 2 Sekunden), `sperre`, `frei`, `weg`, `pin`, `pinweg`, `quest`, `zeige` mit Nummer des Eintrags.
 
 ## Spielspeicher `state.IniLeiste`
 
@@ -94,14 +95,14 @@ Aktuelle Stufe: `ver: 13`. Vorgaben in `freshState()`, beschädigte Werte ersetz
 | `reinf`, `ds`, `acts`, `inits` | Verstärkung, Todesrettung, Aktionen, Initiativeboni |
 | `effect`, `marker`, `markers`, `gallery`, `factors`, `roles`, `spin`, `markerSize`, `layer` | Marker |
 | `hurt`, `skip`, `group`, `soon`, `hpBar`, `foeSecret`, `shareInit`, `useActs`, `camera`, `source`, `playerPins` | Einstellungen |
-| `journal` | `{ n, rev, list[], books }` |
-| `loot` | `{ n, r, g, coins, items[], log[] }` |
+| `journal` | `{ n, rev, on, pub, list[], books }`, `on` und `pub` sind Nummer und Stand für Spieler |
+| `loot` | `{ n, r, g, on, coins, items[], log[] }` |
 | `cal` | `{ on, day, region, w, trip }` |
 | `portraits`, `objs` | Ersatzbilder, selbst erzeugte Kartenobjekte |
 
-**Journal-Eintrag:** `i` Nummer, `k` Buch (`gr` Gruppe, `sl` nur SL), `d` Datum, `t`/`u` erstellt/geändert, `a`/`b` Verfasser/Bearbeiter, `p` Spieler-ID, `h` Titel, `x` Text, `q` Quest (`offen`, `erledigt`, `gescheitert`), `gm` von der SL, `s` geteilt, `m` Karte, `pin`, `r` Stand.
+**Journal-Eintrag:** `i` Nummer (SL), `o` Nummer für Spieler (nur Gruppe), `k` Buch (`gr` Gruppe, `sl` nur SL), `d` Datum, `t`/`u` erstellt/geändert, `a`/`b` Verfasser/Bearbeiter, `p` Spieler-ID, `h` Titel, `x` Text, `q` Quest (`offen`, `erledigt`, `gescheitert`), `gm` von der SL, `s` geteilt, `m` Karte, `pin`, `r` Stand.
 
-**Beutestück:** `i`, `n` Name, `c` Anzahl, `x` Notiz, `to` Besitzer, `v` verdeckt. Münzen: `pm`, `gm`, `em`, `sm`, `km`.
+**Beutestück:** `i`, `o` Nummer für Spieler (nur sichtbare), `n` Name, `c` Anzahl, `x` Notiz, `to` Besitzer, `v` verdeckt. Münzen: `pm`, `gm`, `em`, `sm`, `km`.
 
 **Textformat im Journal:** `# Überschrift`, `- Liste`, `**fett**`, `*kursiv*`, `{rot|Text}` (auch `blau`, `gruen`, `gold`, `lila`), `[Text](https://…)`.
 

@@ -46,7 +46,7 @@ npm test          # alles; einzeln: check, lint, test:mod, test:audit, test:ui
 ```
 
 - Statt des Playwright-Browsers geht auch ein vorhandener: `CHROME=/pfad/zu/chrome npm test`.
-- `mod.audit.js` und `overlay_sicherheit.py` **brechen bei schlechten Werten nicht ab**, ihre Ausgabe muss gelesen werden. Sollwerte stehen in `ARCHITECTURE.md`.
+- Alle Prüfungen brechen bei Fehlern ab. Leerlaufwerte zusätzlich lesen, Richtwerte stehen in `ARCHITECTURE.md`.
 - Kann eine KI die Tests nicht ausführen, schreibt sie das ausdrücklich in `HANDOVER.md`. „Getestet“ heißt: ausgeführt.
 - Die Tests laufen gegen eine **Nachbildung** von Roll20. Ob es im echten Spiel klappt, bestätigt nur der Nutzer. Beides getrennt festhalten.
 

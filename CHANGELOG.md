@@ -2,6 +2,21 @@
 
 Mod und Browser-Skript zählen getrennt. Bis 4.x hieß das Projekt „IniLeiste“. Der Verlauf vor dem 31.12.2026 ist aus erhaltenen Zwischenständen und dem Chat zusammengestellt. Einzelne Zwischenversionen fehlen, und bei Sammeleinträgen ist nicht jede Änderung einer genauen Nummer zugeordnet.
 
+## Noch nicht freigegeben
+
+### Mod 7.1 · Browser-Skript 8.1 (Zweig `entwicklung/mod-7.1-browser-8.1`)
+
+Aus dem gegenseitigen Review von ChatGPT und Claude. Beide Teile zusammen aktualisieren.
+
+- **Geheimnisse:** Verdeckte Züge, Pointer und Pings auf anderen Seiten, Token-Kennungen und Nummern geheimer Einträge erreichen Spieler nicht mehr. Gegner auf einer Seite ohne Spieler bleiben verdeckt.
+- **Getrennte Gruppen:** Jeder Spieler sieht die Leiste seiner eigenen Seite.
+- **Rechte:** Verdeckte eigene Figuren lassen sich nicht mehr bedienen, auch nicht nach einem Rechtewechsel während eines Wurfs.
+- **Journal:** Entwürfe bleiben stehen, bis das Speichern bestätigt ist. Obergrenzen gelten auch beim Bearbeiten.
+- **Flächenschaden:** „Alles zurücknehmen“ bringt auch Konzentration und Todesrettungswürfe zurück.
+- **Initiative:** Ein Doppelklick würfelt nur einmal. Liefert der Bogen keinen Wert, wird in den Attributen gesucht.
+- **Sicherheit:** Vor dem Schlüsselaustausch nimmt das Browser-Skript nichts an.
+- **Tests:** 19 neue Prüfungen je Tischart, echter Schlüsselaustausch in den Oberflächentests.
+
 ## 31.12.2026
 
 - Repository und Dokumentation für die gemeinsame Arbeit von ChatGPT und Claude angelegt. Am Code nichts geändert.

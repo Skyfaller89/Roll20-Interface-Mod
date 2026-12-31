@@ -26,9 +26,11 @@ Ein Modul `InterfaceUpdate`, gegliedert in: Einstellungen (`CFG`), Daten lesen, 
 
 | Funktion | Aufgabe |
 |---|---|
-| `readModel(full)` | baut die Liste für die Leiste, `full = true` mit Verdeckten (nur SL) |
+| `readModel(full, pid)` | baut die Liste für die Leiste, `full = true` mit Verdeckten (nur SL), sonst aus Sicht des Spielers `pid` |
+| `playerPage`, `visibleTo`, `mayControl`, `ownsOpen` | Seite eines Spielers, was er sieht, was er bedienen darf, welche Figuren persönlich ihm gehören |
+| `isSecret`, `reportVisible` | entscheidet, ob eine Meldung öffentlich, nur an eine Gruppe oder nur an die SL geht |
 | `trackRound()` | erkennt Zugwechsel an der Reihenfolge, auch bei den Roll20-Pfeilen |
-| `syncOverlay()` | sendet nur, wenn sich für SL oder Spieler etwas geändert hat |
+| `syncOverlay()` | vergleicht je Empfänger genau das, was er sehen darf, und sendet nur bei Änderungen |
 | `onChat()` | alle Befehle; Spielerbefehle stehen vor der SL-Prüfung, der Rest dahinter |
 | `remindScript()` | meldet nach 45 Sekunden, wem das Browser-Skript fehlt |
 
@@ -57,6 +59,9 @@ Abgeschirmte Bereiche (Shadow DOM), damit sich Roll20 und das Skript beim Ausseh
 
 - **Schlüssel:** Beim Verbinden schickt der Browser eine Zufallszahl. Die Mod antwortet mit einem 16-stelligen Schlüssel für diesen Spieler. Danach nimmt das Skript nur Nachrichten mit diesem Schlüssel an. So kann niemand durch getippten Text eine falsche Leiste zeigen.
 - **Namensgleichheit:** Roll20 flüstert nach Namen. Heißt jemand oder eine Figur wie die SL, geht es über `/w gm`.
+- **Vor dem Schlüssel** nimmt das Skript keinerlei Nutzdaten an. Nach einem Schlüsselwechsel gilt nur noch der neue.
+- **Seiten:** Leiste, Pointer, Ping und Markierungen richten sich nach der Seite des jeweiligen Spielers. Nebel und Sichtlinien berücksichtigt die Mod nicht.
+- **Nummern:** Spieler bekommen eigene, lückenlose Nummern für Journal, Beute, Figuren und Pakete, damit fehlende Nummern nichts verraten.
 - **Filterung in der Mod:** Verdecktes, SL-Einträge und Token-IDs verlassen die Mod nur in Richtung SL.
 - **Grenzen im Spielspeicher:** 1500 Journal-Einträge, 2 Millionen Zeichen, 400 Beutestücke, 6000 Zeichen je Eintrag.
 
@@ -65,13 +70,16 @@ Abgeschirmte Bereiche (Shadow DOM), damit sich Roll20 und das Skript beim Ausseh
 | Datei | Prüft | Bricht bei Fehler ab |
 |---|---|---|
 | `tests/mod.test.js` | Mod in nachgebauter Sandbox, Jumpgate und alter Tisch (rund 2 Minuten) | ja |
-| `tests/overlay_basis.py` | Leiste, Pointer, Ping, Journal | ja |
+| `tests/mod.sicherheit.test.js` | Rechte, Geheimnisse, Obergrenzen, getrennte Gruppen, beide Tischarten | ja |
+| `tests/overlay_basis.py` | Leiste, Pointer, Ping, Journal, Entwürfe, Porträts | ja |
 | `tests/overlay_ansichten.py` | Ansichten, neue Oberfläche, Einstellungen | ja |
 | `tests/overlay_kampf.py` | Aktionen, Flächenschaden, Beute, Kalender | ja |
-| `tests/mod.audit.js` | Leerlauf, Geheimnisverrat, Robustheit | nein, Ausgabe lesen |
-| `tests/overlay_sicherheit.py <Skript>` | Fälschungen, Wachstum des Chats | nein, Ausgabe lesen |
+| `tests/mod.audit.js [Mod]` | Leerlauf, Geheimnisverrat, Robustheit | ja |
+| `tests/overlay_sicherheit.py [Skript]` | Schlüsselaustausch, Fälschungen, Wachstum des Chats | ja, Leerlauf nur als Ausgabe |
 
-Sollwerte der letzten beiden: „per Name verschickt? false“, „trotzdem aktualisiert? true“, „Unbehandelte Fehler: 0“, „beide Fassungen erhalten? true“, alle „Fälschung angenommen? False“, Leerlauf der Mod unter etwa 1 ms je Sekunde, rund 28 Chat-Elemente nach 3000 Pointer-Nachrichten.
+`tests/welt.js` ist die nachgebaute Roll20-Welt, `tests/bruecke.py` die Gegenstelle zum Browser-Skript. Mit `MOD=/pfad/datei.js` laufen die Mod-Prüfungen gegen eine andere Fassung.
+
+Sollwerte der letzten beiden: „per Name verschickt? false“, „trotzdem aktualisiert? true“, „Unbehandelte Fehler: 0“, „beide Fassungen erhalten? true“, alle „Fälschung angenommen? False“, Leerlauf der Mod um 0,7 ms je Sekunde (Abbruch ab 5 ms), rund 28 Chat-Elemente nach 3000 Pointer-Nachrichten.
 
 ## Bekannte Schwächen
 

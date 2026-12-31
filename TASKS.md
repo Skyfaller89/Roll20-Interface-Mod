@@ -8,6 +8,20 @@ Status: `offen` · `in Arbeit (KI, Datum)` · `wartet auf Nutzer` · `erledigt`
 |---|---|---|
 | T1 | Ergebnisse des Praxistests sammeln (Liste unten) | wartet auf Nutzer |
 | T2 | Zeit-Funktion: Kalender oder Zug-Timer, was soll anders werden? | wartet auf Nutzer |
+| T7 | Mod 7.1 / Browser-Skript 8.1 in einer Spielkopie testen und freigeben oder ablehnen (Liste unten) | wartet auf Nutzer |
+| T8 | Entscheiden: Knopf „Nächster Zug“ und Rundenzähler bei verdeckten Zügen, siehe `REVIEW_CLAUDE.md` | wartet auf Nutzer |
+
+### Test der Fassung 7.1 / 8.1 zu T7
+
+- [ ] Beide Teile aktualisiert, Leiste erscheint bei SL und Spieler
+- [ ] Vorhandenes Journal, Beute und Kalender sind vollständig
+- [ ] Notiz speichern: „Notiz gespeichert“ erscheint
+- [ ] Verdeckter Gegner am Zug: beim Spieler ändert sich nichts
+- [ ] SL-Pointer auf einer anderen Seite: beim Spieler nichts zu sehen
+- [ ] SL-Markierung auf der Karte: der Spieler sieht sie nicht
+- [ ] Getrennte Gruppen: Jeder sieht nur seine Seite
+- [ ] Initiative und Rettungswurf mit Bogen 2014 und 2024
+- [ ] Flächenschaden auf eine konzentrierte Figur, dann „Alles zurücknehmen“
 
 ### Praxistest zu T1
 
@@ -28,14 +42,17 @@ Status: `offen` · `in Arbeit (KI, Datum)` · `wartet auf Nutzer` · `erledigt`
 
 | Nr. | Aufgabe | Status |
 |---|---|---|
-| T4 | `mod.audit.js` und `overlay_sicherheit.py` bei schlechten Werten abbrechen lassen, statt nur auszugeben | offen |
 | T5 | Leerlauf des Browser-Skripts senken (im Test rund 140 bis 180 ms je Sekunde, Messung enthält die Testseite) | offen |
 | T6 | Tests automatisch bei jedem Push laufen lassen, auf GitHub | offen |
 
-T4 bis T6 sind Vorschläge von Claude, der Nutzer hat sie nicht beauftragt.
+| T9 | Erlaubte Bildadressen enger fassen (B6), vorher echte Adressen sammeln | offen |
+
+T5, T6 und T9 sind Vorschläge, der Nutzer hat sie nicht beauftragt.
 
 ## Zuletzt erledigt
 
+- **T4:** Audit und Sicherheitstest brechen bei schlechten Werten ab (31.12.2026)
+- Gegenseitiges Code-Review 7.1 / 8.1, noch nicht freigegeben (31.12.2026)
 - **T3:** ChatGPT hat Zugriff auf das Repository `Skyfaller89/Roll20-Interface-Mod` (31.12.2026)
 - Leiste auf der Karte entfernt, nur noch Kombination aus Mod und Tampermonkey (Mod 7.0)
 - Doppelte Leiste bei der SL behoben (Mod 7.0)
