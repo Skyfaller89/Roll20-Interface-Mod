@@ -2,7 +2,7 @@
 // @name         Interface Update für Roll20
 // @namespace    inileiste
 // @version      8.1
-// @description  Feste Leiste mit Initiative, Heiltränken, Ansichten, neues Interface, Aktionen, Journal, Beute, Kalender, Pointer und Ping. Läuft nur zusammen mit der Mod Interface Update ab 7.0 im Spiel.
+// @description  Feste Leiste mit Initiative, Heiltränken, Ansichten, neues Interface, Aktionen, Journal, Beute, Kalender, Pointer und Ping. Läuft nur zusammen mit der Mod Interface Update ab 7.1 im Spiel.
 // @match        https://app.roll20.net/editor
 // @match        https://app.roll20.net/editor/*
 // @run-at       document-idle
@@ -1245,11 +1245,31 @@
   const today = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; };
 
   const pack = (o) => encodeURIComponent(JSON.stringify(o)).replace(/[!'()*~]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
-  const sendEntry = (o) => sendPack({ ...o, d: today(), page: (pageNow() || {}).id });
   const sendPack = (o) => {
     const parts = pack(o).match(/.{1,1500}/g);
     const id = Math.random().toString(36).slice(2, 9);
-    parts.forEach((x, i) => say(`!leiste j teil ${id} ${i + 1} ${parts.length} ${x}`));
+    return parts.every((x, i) => say(`!leiste j teil ${id} ${i + 1} ${parts.length} ${x}`)) && id;
+  };
+  // Ein Entwurf gilt erst als gespeichert, wenn die Mod das bestätigt. done(true) = gespeichert, sonst bleibt der Text stehen.
+  const saving = new Map();
+  const saved = (id, ok) => {
+    const x = saving.get(id);
+    if (!x) return;
+    clearTimeout(x.late);
+    saving.delete(id);
+    x.done(ok);
+  };
+  const sendEntry = (o, done) => {
+    const id = sendPack({ ...o, d: today(), page: (pageNow() || {}).id });
+    if (!id) {
+      tell('Der Roll20-Chat ist nicht erreichbar. Dein Text ist noch da, bitte versuche es gleich noch einmal.', 6000);
+      done(false);
+      return;
+    }
+    saving.set(id, { done, late: setTimeout(() => {
+      tell('Keine Antwort von der Mod. Dein Text ist noch da. Sieh im Journal nach, bevor du noch einmal speicherst.', 8000);
+      saved(id, false);
+    }, 10000) });
   };
 
   // Markierung setzen: nächster Klick auf die Karte bestimmt die Stelle
@@ -1301,7 +1321,12 @@
     jot.hidden = true;
     jotText.value = '';
     jotText.blur();
-    const go = (at) => { sendEntry(at ? { ...o, pin: at } : o); if (at !== 'token') tell('Notiz gespeichert ✓', 2500); };
+    const back = (ok) => {
+      if (ok) { tell('Notiz gespeichert ✓', 2500); return; }
+      jotText.value = jotText.value.trim() ? `${x}\n\n${jotText.value}` : x;
+      jot.hidden = false;
+    };
+    const go = (at) => sendEntry(at ? { ...o, pin: at } : o, back);
     if (jotPin.el.checked && model.jpin) askPlace(go);
     else go(null);
   };
@@ -1537,14 +1562,23 @@
     const bar2 = div('format', small('F', 'Fett', around('**', '**', 'fett'), 'bold'), small('K', 'Kursiv', around('*', '*', 'kursiv'), 'ital'), small('H', 'Überschrift', line('# ')),
       small('•', 'Liste', line('- ')), small('🔗', 'Link', around('[', '](https://)', 'Text')), ink);
     const done = () => { jr.edit = null; jr.want = 0; fillList(); };
+    let busy = false;
     const save = () => {
       if (!area.value.trim() && !title.value.trim()) { area.focus(); return; }
-      sendEntry(o.i ? { i: o.i, h: title.value, x: area.value, base: o.u || o.t } : { k: o.k, q: o.q, h: title.value, x: area.value, from: o.from });
-      if (!o.i) jr.tab = o.k === 'sl' ? 'sl' : o.q ? 'quest' : 'gr';
-      done();
+      if (busy) return;
+      busy = true;
+      saveBtn.disabled = title.disabled = area.disabled = true;
+      sendEntry(o.i ? { i: o.i, h: title.value, x: area.value, base: o.u || o.t } : { k: o.k, q: o.q, h: title.value, x: area.value, from: o.from }, (ok) => {
+        busy = saveBtn.disabled = title.disabled = area.disabled = false;
+        if (jr.edit !== o) return; // inzwischen geschlossen
+        if (!ok) { area.focus(); return; }
+        if (!o.i) jr.tab = o.k === 'sl' ? 'sl' : o.q ? 'quest' : 'gr';
+        done();
+      });
     };
+    const saveBtn = small(o.from ? 'Mit Spielern teilen' : 'Speichern', '', save, 'main');
     winBody.replaceChildren(div('edit', ...(o.from ? [div('warn', 'Diese Fassung sehen die Spieler. Streiche, was sie nicht wissen sollen. Dein SL-Eintrag bleibt unverändert.')] : []), title, bar2, area, look));
-    winFoot.replaceChildren(small('Abbrechen', '', () => { if (o.i) say(`!leiste j frei ${o.i}`); done(); }), small(o.from ? 'Mit Spielern teilen' : 'Speichern', '', save, 'main'));
+    winFoot.replaceChildren(small('Abbrechen', '', () => { if (o.i) say(`!leiste j frei ${o.i}`); done(); }), saveBtn);
     show();
     (o.h || o.x ? area : title).focus();
   };
@@ -1576,6 +1610,7 @@
     }
     const p = jrParts.get(id);
     if (p.count !== count) { jrParts.delete(id); return; }
+    p.at = now;
     if (!p.got[index - 1]) p.received += 1;
     p.got[index - 1] = x;
     if (p.received !== count) return;
@@ -1583,6 +1618,11 @@
     const o = JSON.parse(decodeURIComponent(p.got.join('')));
     if (!o || typeof o !== 'object' || Array.isArray(o)) return;
     if (o.cfg) { fillCfg(o.cfg); return; }
+    if (o.ok || o.no) {
+      if (o.no && saving.has(o.no)) tell('Nicht gespeichert. Dein Text ist noch da. Den Grund nennt der Chat.', 6000);
+      saved(o.ok || o.no, Boolean(o.ok));
+      return;
+    }
     if (o.all) jr.list.clear();
     (o.set || []).forEach((e) => jr.list.set(e.i, e));
     if (o.del) jr.list.delete(o.del);
@@ -1792,8 +1832,9 @@
     const all = [...new Set([m.src, m.alt, ...sizes(m.src), ...sizes(m.alt)])].filter(okUrl);
     let urls = [...all];
     let rounds = 0;
+    let shown = false;
     const load = () => {
-      if (card.picId !== id) return;
+      if (card.picId !== id || shown) return;
       const u = urls.shift();
       if (!u) { // nichts ging: später noch einmal versuchen, oft war es nur ein Aussetzer
         rounds += 1;
@@ -1810,10 +1851,11 @@
       const nextOne = () => { if (!over) { over = true; load(); } };
       const late = setTimeout(nextOne, 8000); // manche Adressen antworten gar nicht
       el.addEventListener(film ? 'loadeddata' : 'load', () => {
-        if (over) return;
         over = true;
         clearTimeout(late);
-        if (card.picId === id) card.pic.replaceChildren(el);
+        if (card.picId !== id || shown) return; // ein langsames Bild darf noch kommen, aber kein neueres verdrängen
+        shown = true;
+        card.pic.replaceChildren(el);
       });
       el.addEventListener('error', () => { clearTimeout(late); nextOne(); });
       el.src = u;
@@ -1954,10 +1996,12 @@
   note.style.cssText = 'position:fixed;top:8px;left:70px;z-index:9001;padding:8px 12px;border-radius:6px;background:#151f22;color:#fff;font:14px/1.4 sans-serif;max-width:360px;cursor:pointer;box-shadow:0 2px 10px #0008';
   note.title = 'Klicken zum Ausblenden';
   note.addEventListener('click', () => note.remove());
+  let noteLate = null;
   const tell = (text, ms) => {
+    clearTimeout(noteLate); // sonst räumt ein älterer Hinweis den neuen vorzeitig weg
     note.textContent = text;
     document.body.append(note);
-    if (ms) setTimeout(() => { if (note.textContent === text) note.remove(); }, ms);
+    if (ms) noteLate = setTimeout(() => note.remove(), ms);
   };
 
   // ---------- Verbindung zur Mod über den Chat ----------
@@ -2017,14 +2061,17 @@
       const signed = /:K(\w{16}):\s*$/.exec(text);
       const key = /INIKEY1:(\w+):(\w{16}):\s*$/.exec(text);
       if (key) {
-        if (key[1] !== nonce || !el.matches('.message.whisper')) return;
+        stash(el);
+        if (key[1] !== nonce) return; // für einen anderen Tab bestimmt
         if (seal && seal !== key[2]) { last = 0; connected = false; jrParts.clear(); }
         seal = key[2];
-        stash(el);
         return;
       }
-      // Vor dem Schlüsselaustausch keinerlei Nutzdaten annehmen.
-      if (!seal || !signed || signed[1] !== seal || !el.matches('.message.whisper')) return;
+      // Vor dem Schlüsselaustausch und mit fremdem Schlüssel keinerlei Nutzdaten annehmen
+      if (!seal || !signed || signed[1] !== seal) {
+        if (signed) stash(el); // für jemand anderen bestimmt; Getipptes bleibt sichtbar stehen
+        return;
+      }
       stash(el);
       try { handle(text); } catch (e) { console.warn('Interface Update:', e); }
     });

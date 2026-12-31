@@ -31,7 +31,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   const whisper = (html) => sendChat(NAME, `/w gm ${html}`, null, { noarchive: true });
 
   const freshState = () => ({ on: true, clients: {}, keys: {}, effect: true, marker: '', markers: { spieler: '', npc: '' }, roles: {}, factors: {}, spin: false, gallery: [], camera: false, round: 1,
-      hurt: true, skip: true, group: true, soon: true, hpBar: 3, turnTime: 0, turnAt: 0, turnAtPub: 0, pubTurn: '', foeSecret: true, shareInit: true, call: false, inits: {}, journal: { n: 0, rev: 0, list: [], books: {} }, playerPins: true, ds: {}, acts: {}, useActs: true, loot: { n: 0, r: 0, coins: {}, items: [], log: [] }, cal: { on: false }, effects: {}, undo: [], reinf: {}, markerSize: 1.5, layer: isJump() ? 'foreground' : 'objects', source: 'token', portraits: {}, objs: [] });
+      hurt: true, skip: true, group: true, soon: true, hpBar: 3, turnTime: 0, turnAt: 0, turnAtPub: 0, pubTurn: '', foeSecret: true, shareInit: true, call: false, inits: {}, journal: { n: 0, rev: 0, on: 0, pub: 0, list: [], books: {} }, playerPins: true, ds: {}, acts: {}, useActs: true, loot: { n: 0, r: 0, on: 0, coins: {}, items: [], log: [] }, cal: { on: false }, effects: {}, undo: [], reinf: {}, markerSize: 1.5, layer: isJump() ? 'foreground' : 'objects', source: 'token', portraits: {}, objs: [] });
   const initState = () => {
     const defaults = freshState();
     const old = state[KEY] || {};
@@ -51,6 +51,11 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     now.journal.list = now.journal.list.filter((e) => kind(e) === 'object');
     now.loot.items = now.loot.items.filter((e) => kind(e) === 'object');
     Object.keys(now.effects).forEach((k) => { if (!Array.isArray(now.effects[k])) delete now.effects[k]; });
+    // Spieler bekommen eigene Nummern ohne Luecken, sonst verrieten fehlende Nummern geheime Eintraege. Die alten bleiben.
+    const number = (box, list) => list.forEach((x) => { if (!x.o) { box.on += 1; x.o = box.on; } });
+    number(now.journal, now.journal.list.filter((e) => e.k === 'gr'));
+    number(now.loot, now.loot.items.filter((e) => !e.v));
+    if (!now.journal.pub) now.journal.pub = now.journal.list.reduce((a, e) => (e.k === 'gr' ? Math.max(a, e.r || 0) : a), now.loot.r || 0);
     state[KEY] = Object.assign(now, { ver: 13 });
   };
   // Beim Start vergessen, was zu geloeschten Tokens gehoert
@@ -172,28 +177,25 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
 
   const pageOf = (tok) => tok.get('_pageid') || tok.get('pageid');
 
-  // Seite, auf der gekaempft wird: die der Spieler, sonst die des ersten sichtbaren Tokens
-  const fightPage = (order) => {
-    const pages = order.map((e) => (e.id && e.id !== '-1' ? getObj('graphic', e.id) : null))
-      .filter((t) => t && t.get('layer') !== 'gmlayer').map(pageOf);
-    const main = Campaign().get('playerpageid');
-    return !pages.length || pages.includes(main) ? main : pages[0];
-  };
-
-  // Sichtbarkeit anhand der jeweils freigegebenen Seite und Ebene.
-  const isHidden = (tok, page) => !['objects', 'foreground'].includes(tok.get('layer')) || pageOf(tok) !== page;
-  // Individuelle Spielerseiten koennen je nach Tisch als Objekt oder JSON vorliegen.
-  const playerPage = (pid) => {
+  // Bei getrennten Gruppen hat jeder Spieler seine eigene Seite, sonst gilt das Lesezeichen der Spieler
+  const splitPages = () => {
     let pages = Campaign().get('playerspecificpages');
     if (typeof pages === 'string') {
-      try { pages = JSON.parse(pages); } catch (e) { return null; }
+      try { pages = JSON.parse(pages); } catch (e) { pages = null; }
     }
-    return (pages && pages[pid]) || Campaign().get('playerpageid');
+    return pages && typeof pages === 'object' ? pages : {};
   };
+  const playerPage = (pid) => splitPages()[pid] || Campaign().get('playerpageid');
+  const openPages = () => [Campaign().get('playerpageid')].concat(Object.values(splitPages()));
+
+  // Verdeckt: Token auf der SL-Ebene oder auf einer Seite, die der Spieler nicht sieht. Ohne Seite: die kein Spieler sieht.
+  const SEEN_LAYERS = ['objects', 'foreground', 'map'];
+  const isHidden = (tok, page) => !SEEN_LAYERS.includes(tok.get('layer')) || (page ? pageOf(tok) !== page : !openPages().includes(pageOf(tok)));
   const pageAllowed = (pid, page) => Boolean(page && getObj('page', page) && (playerIsGM(pid) || playerPage(pid) === page));
   const visibleTo = (pid, tok) => playerIsGM(pid) || !isHidden(tok, playerPage(pid));
-  const controls = (pid, tok) => controllers(tok).some((x) => x === pid || x === 'all');
-  const mayControl = (pid, tok) => Boolean(tok && (playerIsGM(pid) || (visibleTo(pid, tok) && controls(pid, tok))));
+  // Bedienen darf eine Figur auch, wer sie ueber "alle Spieler" steuert. Persoenliche Hinweise bekommt nur, wer selbst eingetragen ist.
+  const mayControl = (pid, tok) => Boolean(tok) && (playerIsGM(pid) || (visibleTo(pid, tok) && controllers(tok).some((x) => x === pid || x === 'all')));
+  const ownsOpen = (pid, tok) => Boolean(tok) && controllers(tok).includes(pid) && visibleTo(pid, tok);
 
   const isOpen = (e, page) => {
     if (!e.id || e.id === '-1') return true;
@@ -202,12 +204,17 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   };
 
   // Wen sehen die Spieler am Zug? Ist ein Verdeckter dran, bleibt die letzte sichtbare Figur markiert.
+  // Mit pid gilt die Sicht dieses Spielers, ohne die aller Spieler zusammen.
   const publicEntry = (o, pid) => {
     if (!o.length) return null;
-    const page = pid ? playerPage(pid) : fightPage(o);
+    const page = pid ? playerPage(pid) : '';
     if (isOpen(o[0], page)) return o[0];
     const fits = (e) => isOpen(e, page) && !isDown(tokenOf(e));
-    return o.find((e) => keyOf(e) === S().pubTurn && fits(e)) || o.find((e) => fits(e) && !atEnd(e)) || null;
+    const kept = o.find((e) => keyOf(e) === S().pubTurn);
+    if (kept && fits(kept)) return kept;
+    // Eine andere Gruppe ist dran: Markiert bleibt, wer auf der eigenen Seite zuletzt am Zug war
+    const list = pid && kept && isOpen(kept) ? [...o].reverse() : o;
+    return list.find((e) => fits(e) && !atEnd(e)) || null;
   };
 
   // full = true liefert auch Verdecktes und darf nur an den SL gehen
@@ -215,7 +222,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     const order = readOrder();
     const seen = {};
     const list = [];
-    const page = !full && pid ? playerPage(pid) : fightPage(order);
+    const page = !full && pid ? playerPage(pid) : '';
     const top = full ? order[0] : publicEntry(order, pid);
     order.forEach((e) => {
       const isTok = e.id && e.id !== '-1';
@@ -252,7 +259,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
           : String(e.custom || '?').slice(0, 9)
       });
     });
-    return { page, round: S().round, list: groupList(fixedOrder(list)) };
+    return { round: S().round, list: groupList(fixedOrder(list)) };
   };
 
   // ---------- Zeichnen ----------
@@ -383,7 +390,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     const real = show ? activeToken(true) : null;
     const open = show ? activeToken() : null;
     setRing('pub', open);
-    setRing('gm', real && isHidden(real, fightPage(readOrder())) ? real : null);
+    setRing('gm', real && isHidden(real) ? real : null);
   };
 
   const clear = () => {
@@ -421,30 +428,29 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   // Roll20 fluestert nach Namen. Heisst noch jemand oder eine Figur wie die Spielleitung, geht es ueber /w gm,
   // sonst koennte ein Spieler durch Umbenennen Geheimes mitlesen.
   const plainName = (t) => String(t).replace(/"/g, '').trim().toLowerCase();
+  // Die Namen der Figuren werden kurz gemerkt. Jede Umbenennung verwirft den Merker sofort (siehe Ereignisse unten).
+  let chars = { at: 0, list: [] };
+  const namedLike = (name) => {
+    if (Date.now() - chars.at > 10000) chars = { at: Date.now(), list: findObjs({ _type: 'character' }).map((x) => ({ n: plainName(x.get('name')), c: x })) };
+    return chars.list.filter((x) => x.n === name).map((x) => x.c);
+  };
   const address = (pl) => {
     const name = plainName(pl.get('_displayname'));
     const twins = findObjs({ _type: 'player' }).some((x) => x.id !== pl.id && plainName(x.get('_displayname')) === name);
-    const matches = findObjs({ _type: 'character' }).filter((x) => plainName(x.get('name')) === name);
-    if (playerIsGM(pl.id)) return !name || name === 'gm' || twins || matches.length ? 'gm' : quoted(pl);
-    const ambiguous = !name || name === 'gm' || twins || matches.some((x) => {
-      const ctl = String(x.get('controlledby') || '').split(',').filter(Boolean);
-      return ctl.length !== 1 || ctl[0] !== pl.id;
-    });
-    if (ambiguous) {
-      if (!warned[`adresse:${pl.id}`]) {
-        warned[`adresse:${pl.id}`] = true;
-        whisper(`Mehrdeutiger Flüstername: <b>${esc(pl.get('_displayname'))}</b>. Private Nachrichten pausieren, bis der Name eindeutig ist.`);
-      }
-      return null;
+    const same = namedLike(name);
+    if (playerIsGM(pl.id)) return !name || twins || same.length ? 'gm' : quoted(pl);
+    // Fuer Spieler bleibt die Zustellung bestehen: Ihre Nachrichten enthalten nichts Geheimes der Spielleitung
+    const shared = same.some((x) => String(x.get('controlledby') || '').split(',').some((id) => id && id !== pl.id && !playerIsGM(id)));
+    if ((twins || shared) && !warned[`name:${pl.id}:${name}`]) {
+      warned[`name:${pl.id}:${name}`] = true;
+      whisper(`Den Namen <b>${esc(pl.get('_displayname'))}</b> trägt noch jemand oder eine Figur, die auch andere steuern. Bitte ändert ihn, sonst können Nachrichten bei anderen landen.`);
     }
-    delete warned[`adresse:${pl.id}`];
     return quoted(pl);
   };
   const tell = (pid, html) => {
     const pl = onlinePlayer(pid);
-    const to = pl && address(pl);
-    if (!to) return false;
-    sendChat(NAME, `/w ${to} ${html}`, null, { noarchive: true });
+    if (!pl) return false;
+    sendChat(NAME, `/w ${address(pl)} ${html}`, null, { noarchive: true });
     return true;
   };
   // Nachrichten an das Browser-Skript tragen einen Schluessel, den nur dieser Spieler kennt. So kann sie niemand faelschen.
@@ -455,14 +461,16 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   const ini = (pid, text) => tell(pid, `${text}K${sealOf(pid)}:`);
 
   // Spieler bekommen Verdecktes und TP-Zahlen gar nicht erst geschickt
-  const publicKeys = new Map();
-  let publicNo = 0;
-  const publicKey = (key) => {
-    if (!publicKeys.has(key)) publicKeys.set(key, `p${++publicNo}`);
-    return publicKeys.get(key);
+  // Token-Kennungen gehen nur an die Spielleitung. Spieler bekommen je Seite eine laufende Nummer ohne Luecken.
+  const publicKeys = {};
+  const publicKey = (page, key) => {
+    if (!publicKeys[page] || publicKeys[page].size > 500) publicKeys[page] = new Map();
+    const m = publicKeys[page];
+    if (!m.has(key)) m.set(key, `p${m.size + 1}`);
+    return m.get(key);
   };
   const overlayList = (gm, pid) => (S().on ? readModel(gm, pid).list.map((m) => ({
-    key: gm ? m.key : publicKey(m.key), id: gm ? m.id : '', active: m.active, side: m.side, value: m.value, label: gm ? m.gmLabel || m.label : m.label,
+    key: gm ? m.key : publicKey(playerPage(pid), m.key), id: gm ? m.id : '', active: m.active, side: m.side, value: m.value, label: gm ? m.gmLabel || m.label : m.label,
     hidden: m.hidden || undefined, hurt: m.hurt, down: m.down, ds: m.ds, re: m.re || undefined, fx: m.fx, count: m.count, nth: m.nth, reinf: m.reinf || undefined, who: m.who,
     src: S().source === 'avatar' ? m.src || m.raw : m.raw || m.src, alt: m.src
   })) : []);
@@ -476,11 +484,13 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
 
   // Nur freigegebene Daten je Empfaenger vergleichen. Die laufende Uhr und der
   // Transportzeitstempel duerfen allein keine neue Nachricht ausloesen.
-  const overlayData = (pid) => {
+  const overlayData = (pid, lists = {}) => {
     const gm = playerIsGM(pid);
+    const who = gm ? 'sl' : playerPage(pid);          // alle auf derselben Seite sehen dieselbe Liste
+    if (!lists[who]) lists[who] = overlayList(gm, pid);
     return { next: mayAdvance(pid, true), gm, color: colorOf(pid), jrev: journalRev(gm), jpin: gm || S().playerPins || undefined, off: !S().on || undefined, round: S().round, wounds: S().hurt,
       time: S().turnTime ? { total: S().turnTime * 1000, at: gm ? S().turnAt : S().turnAtPub } : undefined,
-      acts: actsFor(pid), ask: asksFor(pid), cal: calFor(gm), you: gm ? '' : roleOf(pid), roll: (!gm && S().call && missing(pid).length > 0) || undefined, list: overlayList(gm, pid) };
+      acts: actsFor(pid), ask: asksFor(pid), cal: calFor(gm), you: gm ? '' : roleOf(pid), roll: (!gm && S().call && missing(pid).length > 0) || undefined, list: lists[who] };
   };
   const sendTo = (pid, model, sig) => {
     if (!onlinePlayer(pid)) return;
@@ -491,8 +501,9 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   const syncOverlay = (known) => {
     const ids = Object.keys(S().clients);
     Object.keys(sentSig).filter((id) => !S().clients[id]).forEach((id) => delete sentSig[id]);
+    const lists = {};
     ids.filter((id) => id !== known && onlinePlayer(id)).forEach((pid) => {
-      const model = overlayData(pid);
+      const model = overlayData(pid, lists);
       const sig = JSON.stringify(model);
       if (sig !== sentSig[pid]) sendTo(pid, model, sig);
     });
@@ -551,17 +562,17 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   const nextUp = (o, pid) => {
     const pub = publicEntry(o, pid);
     if (!pub) return null;
-    const page = pid ? playerPage(pid) : fightPage(o);
+    const page = pid ? playerPage(pid) : '';
     const i = o.indexOf(pub);
     return o.slice(i + 1).concat(o.slice(0, i)).find((e) => !atEnd(e) && isOpen(e, page) && !(S().skip && isDown(tokenOf(e)))) || null;
   };
 
   const announce = (o) => {
     // Bei verdeckten Gegnern keine Ansage, sonst waere ihr Zug zu bemerken
-    if (!S().on || !S().soon || !o.length || !isOpen(o[0], fightPage(o))) return;
+    if (!S().on || !S().soon || !o.length || !isOpen(o[0])) return;
     const tok = tokenOf(nextUp(o));
     if (!tok) return;
-    controllers(tok).filter((pid) => pid === 'all' || !playerIsGM(pid))
+    controllers(tok).filter((pid) => pid !== 'all' && !playerIsGM(pid) && visibleTo(pid, tok))
       .forEach((pid) => tell(pid, `<b>${esc(tok.get('name') || 'Deine Figur')}</b> ist als Nächstes dran.`));
   };
 
@@ -569,8 +580,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   const roleOf = (pid) => {
     const o = readOrder();
     const mine = (e) => {
-      const tok = tokenOf(e);
-      return Boolean(tok) && controls(pid, tok);
+      return ownsOpen(pid, tokenOf(e));
     };
     if (!S().soon) return '';
     if (mine(publicEntry(o, pid))) return 'now';
@@ -579,7 +589,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
 
   const newTurn = (o) => {
     S().turnAt = Date.now();
-    if (!o.length || isOpen(o[0], fightPage(o))) {
+    if (!o.length || isOpen(o[0])) {
       S().turnAtPub = S().turnAt;
       S().pubTurn = o.length ? keyOf(o[0]) : '';
     } else if (!S().turnAtPub) S().turnAtPub = S().turnAt;
@@ -619,7 +629,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     lastKeys = cur;
     goingBack = false;
     if (!cur.length) { S().round = 1; S().pubTurn = ''; S().acts = {}; return; }
-    if ((prev ? prev[0] !== cur[0] : !S().turnAt) || (S().pubTurn !== cur[0] && isOpen(o[0], fightPage(o)))) newTurn(o);
+    if ((prev ? prev[0] !== cur[0] : !S().turnAt) || (S().pubTurn !== cur[0] && isOpen(o[0]))) newTurn(o);
     if (!prev || prev.length !== cur.length || cur.length < 2 || prev.join() === cur.join()) return;
     const fwd = prev.slice(1).concat(prev[0]).join() === cur.join();
     const bwd = [prev[prev.length - 1]].concat(prev.slice(0, -1)).join() === cur.join();
@@ -649,16 +659,21 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   // ---------- Trefferpunkte und Konzentration ----------
   const label = (tok) => esc(tok.get('name') || 'Token');
   const owners = (tok) => controllers(tok).filter((pid) => pid !== 'all' && !playerIsGM(pid));
-  const isSecret = (tok) => !controllers(tok).length || isHidden(tok, fightPage(readOrder()));
+  const isSecret = (tok) => !controllers(tok).length || isHidden(tok);
   // Oeffentlicher Chat ist kampagnenweit sichtbar, auch bei getrennten Gruppen.
-  const reportVisible = (tok, html) => {
-    if (isSecret(tok)) { whisper(html); return; }
-    const players = findObjs({ _type: 'player' }).filter((p) => !playerIsGM(p.id));
-    if (players.every((p) => visibleTo(p.id, tok))) sendChat(NAME, html, null, { noarchive: true });
-    else {
-      whisper(html);
-      players.filter((p) => visibleTo(p.id, tok)).forEach((p) => tell(p.id, html));
-    }
+  // Mehrere Zeilen, etwa eine ganze Horde, bleiben eine Nachricht.
+  const reportVisible = (rows) => {
+    const players = findObjs({ _type: 'player' }).filter((p) => p.get('_online') && !playerIsGM(p.id));
+    const all = rows.filter((x) => !isSecret(x.tok) && players.every((p) => visibleTo(p.id, x.tok)));
+    const rest = rows.filter((x) => !all.includes(x));
+    const text = (list) => list.map((x) => x.html).join('<br>');
+    if (all.length) sendChat(NAME, text(all), null, { noarchive: true });
+    if (!rest.length) return;
+    whisper(text(rest));
+    players.forEach((p) => {
+      const mine = rest.filter((x) => !isSecret(x.tok) && visibleTo(p.id, x.tok));
+      if (mine.length) tell(p.id, text(mine));
+    });
   };
 
   // plus > 0 heilt, plus < 0 ist Schaden. Liefert den neuen Stand oder null ohne TP-Balken.
@@ -676,7 +691,13 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   let conc = [];           // offene Rettungswuerfe: { i: Nummer, id: Token, dc, b: Nummer des Flaechenschadens }
   let concNo = 0;
   let fromBlast = 0;
-  const loseConc = (id) => {
+  let blasts = [];         // die letzten Flaechenschaeden, zum Aendern und Zuruecknehmen
+  // Kostet ein Flaechenschaden die Konzentration, wird das gemerkt, damit "Alles zuruecknehmen" sie zurueckbringt
+  const loseConc = (id, blast) => {
+    const b = blast && blasts.find((x) => x.no === blast);
+    const row = b && b.rows.find((x) => x.id === id);
+    const f = effectsOf(id).find((x) => x.n === 'Konzentration');
+    if (row && f) row.lost = Object.assign({}, f);
     putEffects(id, effectsOf(id).filter((f) => f.n !== 'Konzentration'));
     conc = conc.filter((c) => c.id !== id);
   };
@@ -694,7 +715,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
       if (old === undefined || v >= old) return;
       let text = `<b>${label(tok)}</b> hat ${old - v} Schaden bekommen: Rettungswurf auf Konstitution, <b>SG ${concDc(old - v)}</b>, um die Konzentration zu halten.`;
       if (v <= 0) {
-        loseConc(k);
+        loseConc(k, fromBlast);
         delete now[k];
         text = `<b>${label(tok)}</b> ist bei 0 TP: Die Konzentration endet.`;
       } else {
@@ -726,13 +747,13 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
       ok = res.sum >= c.dc;
       text = ` (${res.text} = <b>${res.sum}</b> gegen SG ${c.dc})`;
     }
-    if (!ok) loseConc(tok.id);
+    if (!ok) loseConc(tok.id, c.b);
     report(tok, `<b>${label(tok)}</b> ${ok ? 'hält die Konzentration' : 'verliert die Konzentration'}${text}.`);
     safeDraw();
   };
 
   // Ergebnisse sehen alle, bei Gegnern und Verdeckten nur die Spielleitung
-  const report = reportVisible;
+  const report = (tok, html) => reportVisible([{ tok, html }]);
 
   // ---------- Rettungswuerfe aus beiden Boegen ----------
   const SAVES = { str: ['strength', 'STÄ'], dex: ['dexterity', 'GES'], con: ['constitution', 'KON'], int: ['intelligence', 'INT'], wis: ['wisdom', 'WEI'], cha: ['charisma', 'CHA'] };
@@ -811,7 +832,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     const tok = getObj('graphic', id);
     const d = tok && S().ds[id];
     const gm = playerIsGM(pid);
-    if (!mayControl(pid, tok)) return;
+    if (tok && !mayControl(pid, tok)) return;
     if (!d) { tell(pid, 'Für diese Figur steht kein Todesrettungswurf an.'); return; }
     if (what === 'wurf') {
       if (d.x || (!gm && !deathDue(tok))) { tell(pid, 'Gerade steht kein Todesrettungswurf an.'); return; }
@@ -856,7 +877,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
       const tok = tokenOf(o[0]);
       return tok ? pack1(tok, true) : undefined;
     }
-    const mine = o.map(tokenOf).filter((t) => mayControl(pid, t));
+    const mine = o.map(tokenOf).filter((t) => ownsOpen(pid, t));
     const act = tokenOf(publicEntry(o, pid));
     const tok = mine.find((t) => act && t.id === act.id) || mine[0];
     return tok ? pack1(tok, Boolean(act) && act.id === tok.id) : undefined;
@@ -866,7 +887,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   const asksFor = (pid) => {
     const gm = playerIsGM(pid);
     const mine = (tok) => {
-      if (!gm) return mayControl(pid, tok);
+      if (!gm) return ownsOpen(pid, tok);
       return !owners(tok).some((x) => onlinePlayer(x)) || isSecret(tok);
     };
     const out = [];
@@ -897,7 +918,6 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     }
     return { sum: Math.max(0, sum), text: show.join(' ') };
   };
-  let blasts = [];
   let blastNo = 0;
   const area = (msg) => {
     const [, , dmg = '', ab = '', dcText = '', good = 'halb', how = 'normal'] = msg.content.trim().split(/\s+/);
@@ -919,13 +939,14 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
         const tok = getObj('graphic', id);
         if (!tok) return;
         const f = !ok ? 1 : good === 'nichts' ? 0 : 0.5;
-        const row = { id, res, ok, f, done: hurt(tok, Math.floor(hit.sum * f)) };
+        const row = { id, res, ok, f };
+        noteFails(row, () => { row.done = hurt(tok, Math.floor(hit.sum * f)); });
         b.rows.push(row);
         if (res) owners(tok).filter((pid) => visibleTo(pid, tok)).forEach((pid) => tell(pid, `<b>${label(tok)}</b>: Rettungswurf ${SAVES[ab][1]} ${res.text} = <b>${res.sum}</b>, ${ok ? 'geschafft' : 'misslungen'}. <b>${Math.floor(hit.sum * f)} Schaden</b>.`));
       });
+      blasts = blasts.concat(b).slice(-5);
       safeDraw();
       fromBlast = 0;
-      blasts = blasts.concat(b).slice(-5);
       showArea(b, `<b>Flächenschaden: ${hit.sum}</b> (${esc(hit.text)})${ab === 'kein' ? '' : `<br>Rettungswurf ${SAVES[ab][1]}, SG ${dc}`}`);
     }).catch((e) => { fromBlast = 0; log(`${NAME}: ${e.stack || e}`); whisper(`Fehler beim Flächenschaden: ${esc(e.message || e)}`); });
   };
@@ -935,6 +956,25 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     const v = num(tok.get(`bar${S().hpBar}_value`));
     const to = changeHp(tok, -n);
     return Math.max(0, v - to);
+  };
+  // Fehlschlaege beim Todesrettungswurf merken, die dieser Schaden ausgeloest hat
+  const noteFails = (row, fn) => {
+    const old = JSON.stringify(S().ds[row.id] || null);
+    fn();
+    const now = JSON.stringify(S().ds[row.id] || null);
+    if (old !== now) row.fails = { old, now };
+  };
+  const undoFails = (row, tok) => {
+    if (!row.fails) return true;
+    if (JSON.stringify(S().ds[row.id] || null) !== row.fails.now) {
+      whisper(`<b>${label(tok)}</b>: Bei den Todesrettungswürfen ist inzwischen mehr passiert. Bitte passe die Fehlschläge selbst an.`);
+      return false;
+    }
+    const old = JSON.parse(row.fails.old);
+    if (old) S().ds[row.id] = old;
+    else delete S().ds[row.id];
+    delete row.fails;
+    return true;
   };
   const FACTORS = [[0, '0'], [0.25, '¼'], [0.5, '½'], [1, 'voll'], [2, '×2']];
   const showArea = (b, head) => {
@@ -960,9 +1000,20 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
       const was = v + row.done;
       const dmg = Math.floor(b.full * f);
       const to = Math.max(0, max > 0 ? Math.min(Math.max(max, v), was) - dmg : was - dmg);
+      const cleared = undoFails(row, tok);
       tok.set({ [`${bar}_value`]: to });
       row.done = was - to;
       row.f = f;
+      if (cleared && was <= 0 && dmg && max > 0 && owners(tok).length) noteFails(row, () => hitAtZero(tok, dmg, max));
+      // Durch diesen Schaden verlorene Konzentration kommt zurueck, ausser es laeuft schon eine neue
+      if (row.lost && to > 0) {
+        if (!effectsOf(row.id).some((x) => x.n === 'Konzentration')) {
+          putEffects(row.id, effectsOf(row.id).concat(row.lost));
+          lastHp[row.id] = to;
+          whisper(`<b>${label(tok)}</b> konzentriert sich wieder.`);
+        }
+        delete row.lost;
+      }
       // Der Konzentrationswurf richtet sich nach dem neuen Schaden
       conc = conc.filter((c) => c.b !== b.no || c.id !== tok.id);
       if (lastHp[tok.id] !== undefined) {
@@ -994,13 +1045,13 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     const to = changeHp(tok, sum);
     const html = `<div style="border:1px solid #7d8c92;padding:6px;background:#f7f1e3;color:#222">&#129514; <b>${label(tok)}</b> trinkt: ${p.n}<br>`
       + `${dice.join(' + ')} + ${p.b} = <b>${sum} TP</b></div>`;
-    reportVisible(tok, html);
+    report(tok, html);
     return to === null ? `<b>${label(tok)}</b> hat keinen TP-Balken. Bitte die ${sum} TP selbst eintragen.` : '';
   };
 
   // ---------- Eigene Figuren eines Spielers ----------
   const ownTokens = (pid) => findObjs({ _type: 'graphic', _pageid: playerPage(pid) })
-    .filter((t) => t.get('layer') === 'objects' && t.get('represents') && mayControl(pid, t));
+    .filter((t) => t.get('layer') === 'objects' && t.get('represents') && ownsOpen(pid, t));
   const missing = (pid) => {
     const known = readOrder().map((e) => e.id);
     return ownTokens(pid).filter((t) => !known.includes(t.id));
@@ -1087,7 +1138,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     });
     saveOrder(sorted(o, had));
     const line = ({ tok, res }) => `<b>${label(tok)}</b>: Initiative <b>${res.pr}</b> (${res.text})`;
-    accepted.forEach((x) => reportVisible(x.tok, line(x)));
+    reportVisible(accepted.map((x) => ({ tok: x.tok, html: line(x) })));
     safeDraw();
   };
   const pendingInit = new Set();
@@ -1267,6 +1318,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     S().effect = true;
   };
 
+  let askedNext = 0;
   const mayAdvance = (pid, publicOnly = false) => {
     if (playerIsGM(pid)) return true;
     const o = readOrder();
@@ -1349,10 +1401,14 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   const mayRead = (pid, k) => k === 'gr' || (k === 'sl' && playerIsGM(pid));
   // Was die Spielleitung teilt, koennen Spieler lesen und als Quest abhaken, aber nicht umschreiben
   const mayWrite = (pid, e) => mayRead(pid, e.k) && (!e.gm || playerIsGM(pid));
-  const journalRev = (gm) => J().list.reduce((a, e) => (gm || e.k === 'gr' ? Math.max(a, e.r) : a), gm ? S().loot.g || S().loot.r : S().loot.r);
+  const journalRev = (gm) => (gm ? J().list.reduce((a, e) => Math.max(a, e.r || 0), S().loot.g || S().loot.r) : J().pub || 0);
+  // Nummer eines Eintrags oder Beutestuecks, wie sie diese Person kennt
+  const numberFor = (pid, x) => (playerIsGM(pid) ? x.i : x.o);
+  const entryOf = (pid, n) => J().list.find((x) => mayRead(pid, x.k) && numberFor(pid, x) === n);
   const titleOf = (e) => e.h || String(e.x).replace(/[#*{}[\]|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) || 'Notiz';
   const readers = {};       // wer das Journal gerade geladen hat
   const locks = {};         // Eintrag -> wer ihn gerade bearbeitet
+  const loadedAt = {};      // wann jemand zuletzt das ganze Journal geladen hat
   const parts = {};         // unvollstaendig empfangene Texte
   const LOCK_MS = 300000;
   const MAX_ENTRIES = 1500;      // Schutz fuer den Spielspeicher von Roll20
@@ -1360,11 +1416,11 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   let bookTimer = null;
 
   const pack = (o) => encodeURIComponent(JSON.stringify(o)).replace(/[!'()*~]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
-  let packNo = 0;
+  const packNo = {};           // je Empfaenger, sonst verrieten Luecken den Verkehr der Spielleitung
   const sendJournal = (pid, o) => {
     const data = pack(o).match(/.{1,6000}/g);
-    packNo += 1;
-    data.forEach((x, i) => ini(pid, `INIJRN1:${packNo}:${i + 1}:${data.length}:${x}:`));
+    packNo[pid] = (packNo[pid] || 0) + 1;
+    data.forEach((x, i) => ini(pid, `INIJRN1:${packNo[pid]}:${i + 1}:${data.length}:${x}:`));
   };
   const lockInfo = (e) => {
     const l = locks[e.i];
@@ -1372,11 +1428,11 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   };
   const forClient = (e, pid) => {
     const l = lockInfo(e);
-    return { i: e.i, k: e.k, d: e.d, t: e.t, u: e.u, a: e.a, b: e.b, m: e.m, h: e.h, x: e.x, q: e.q, gm: e.gm, s: playerIsGM(pid) ? e.s : undefined, pin: Boolean(e.pin), own: e.p === pid || playerIsGM(pid), lock: l && l.pid !== pid ? l.n : undefined };
+    return { i: numberFor(pid, e), k: e.k, d: e.d, t: e.t, u: e.u, a: e.a, b: e.b, m: e.m, h: e.h, x: e.x, q: e.q, gm: e.gm, s: playerIsGM(pid) ? e.s : undefined, pin: Boolean(e.pin), own: e.p === pid || playerIsGM(pid), lock: l && l.pid !== pid ? l.n : undefined };
   };
   const shareEntry = (e, gone) => Object.keys(readers).forEach((pid) => {
     if (!onlinePlayer(pid) || !S().clients[pid]) { delete readers[pid]; return; }
-    if (mayRead(pid, e.k)) sendJournal(pid, gone ? { del: e.i } : { set: [forClient(e, pid)] });
+    if (mayRead(pid, e.k)) sendJournal(pid, gone ? { del: numberFor(pid, e) } : { set: [forClient(e, pid)] });
   });
 
   const dayText = (d) => d.split('-').reverse().join('.');
@@ -1409,6 +1465,12 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   };
 
   const pinLook = (e) => ({ title: titleOf(e), notes: toHtml(blocks(e.x)), subLink: titleOf(e) });
+  // Markierungen aus dem SL-Journal: Titel und Text darf auch Roll20 selbst niemandem sonst zeigen
+  const pinRights = (k) => ['visibleTo', 'tooltipVisibleTo', 'tooltipTitleVisibleTo', 'notesVisibleTo', 'nameplateVisibleTo'].reduce((o, x) => Object.assign(o, { [x]: k === 'gr' ? 'all' : '' }), {});
+  const closePins = () => J().list.filter((e) => e.k === 'sl' && e.pin).forEach((e) => {
+    const pin = getObj('pin', e.pin.id);
+    if (pin) pin.set(pinRights('sl'));
+  });
   const setPin = (e, at, msg) => {
     if (!playerIsGM(msg.playerid) && !S().playerPins) return 'Markierungen setzt in diesem Spiel nur die Spielleitung.';
     let to = null;
@@ -1426,10 +1488,10 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     let pin = null;
     try {
       pin = createObj('pin', Object.assign({
-        pageid: to.page, x: to.x, y: to.y, visibleTo: e.k === 'gr' ? 'all' : '', tooltipVisibleTo: e.k === 'gr' ? 'all' : '', tooltipTitleVisibleTo: e.k === 'gr' ? 'all' : '', notesVisibleTo: e.k === 'gr' ? 'all' : '', nameplateVisibleTo: e.k === 'gr' ? 'all' : '',
+        pageid: to.page, x: to.x, y: to.y,
         customizationType: 'icon', icon: e.q ? 'base-exclamation' : e.k === 'gr' ? 'base-scrollOpen' : 'base-lock', bgColor: colorOf(e.p) || '#242424', shape: 'teardrop', scale: 1,
         link: book ? book.id : '', linkType: book ? 'handout' : '', subLinkType: e.k === 'gr' ? 'headerPlayer' : 'headerGM', notesDesynced: true
-      }, pinLook(e)));
+      }, pinRights(e.k), pinLook(e)));
     } catch (err) { log(`${NAME}: ${err}`); }
     if (!pin) return 'Roll20 hat die Markierung nicht angenommen. Dafür braucht das Spiel die neue Kartenansicht.';
     e.pin = { id: pin.id, page: to.page, x: to.x, y: to.y };
@@ -1444,6 +1506,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   const touch = (e) => {
     J().rev += 1;
     e.r = J().rev;
+    if (e.k === 'gr') J().pub = (J().pub || 0) + 1;
     shareEntry(e);
     writeBooks();
   };
@@ -1456,40 +1519,42 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     const last = J().list[J().list.length - 1];
     const today = /^\d{4}-\d\d-\d\d$/.test(o.d) ? o.d : new Date().toISOString().slice(0, 10);
     const pg = getObj('page', String(o.page || Campaign().get('playerpageid')));
-    J().n += 1;
     const e = {
-      i: J().n, k, d: last && now - last.t < 21600000 ? last.d : today, t: now, a: String((pl && pl.get('_displayname')) || 'Unbekannt').slice(0, 40), p: msg.playerid,
+      i: J().n + 1, o: k === 'gr' ? (J().on || 0) + 1 : undefined, k, d: last && now - last.t < 21600000 ? last.d : today, t: now, a: String((pl && pl.get('_displayname')) || 'Unbekannt').slice(0, 40), p: msg.playerid,
       q: QUEST[o.q] || '', gm: gm || undefined,
       m: k === 'sl' && pg ? String(pg.get('name') || '').slice(0, 60) : '', h: String(o.h || '').trim().slice(0, 80), x: String(o.x || '').slice(0, 6000)
     };
-    if (!e.x.trim() && !e.h) return;
+    if (!e.x.trim() && !e.h) return false;
     if (J().list.length >= MAX_ENTRIES || J().list.reduce((n, q) => n + String(q.x || '').length, 0) + e.x.length > MAX_TEXT) {
       tell(msg.playerid, 'Das Journal ist voll, der Eintrag wurde nicht gespeichert. Bitte löscht zuerst alte Einträge.');
-      return;
+      return false;
     }
+    J().n = e.i;
+    if (e.o) J().on = e.o;
     J().list.push(e);
     const from = gm && k === 'gr' && o.from ? J().list.find((x) => x.i === o.from && x.k === 'sl') : null;
     if (from) { from.s = true; touch(from); }      // im SL-Journal als geteilt vermerken
     const note = o.pin ? setPin(e, o.pin, msg) : '';
     touch(e);
     if (note) tell(msg.playerid, note);
+    return true;
   };
   const changeEntry = (msg, o) => {
-    const e = J().list.find((x) => x.i === o.i);
-    if (!e || !mayWrite(msg.playerid, e)) return;
+    const e = entryOf(msg.playerid, o.i);
+    if (!e || !mayWrite(msg.playerid, e)) return false;
     const l = lockInfo(e);
-    if (l && l.pid !== msg.playerid) { tell(msg.playerid, `${esc(l.n)} bearbeitet diesen Eintrag gerade. Deine Änderung wurde nicht gespeichert.`); return; }
+    if (l && l.pid !== msg.playerid) { tell(msg.playerid, `${esc(l.n)} bearbeitet diesen Eintrag gerade. Deine Änderung wurde nicht gespeichert.`); return false; }
     // Hat inzwischen jemand anderes gespeichert, geht keine der beiden Fassungen verloren
     if (o.base && o.base !== (e.u || e.t)) {
       delete locks[e.i];
-      addEntry(msg, { k: e.k, d: e.d, h: `${String(o.h || titleOf(e)).trim().slice(0, 60)} (zweite Fassung)`, x: o.x });
+      if (!addEntry(msg, { k: e.k, d: e.d, h: `${String(o.h || titleOf(e)).trim().slice(0, 60)} (zweite Fassung)`, x: o.x })) return false;
       tell(msg.playerid, 'Der Eintrag wurde inzwischen von jemand anderem geändert. Deine Fassung steht als eigener Eintrag darunter.');
-      return;
+      return true;
     }
     const text = String(o.x || '').slice(0, 6000);
     if (J().list.reduce((n, q) => n + String(q.x || '').length, 0) - String(e.x || '').length + text.length > MAX_TEXT) {
       tell(msg.playerid, 'Das Journal ist voll. Die Änderung wurde nicht gespeichert.');
-      return;
+      return false;
     }
     e.h = String(o.h || '').trim().slice(0, 80);
     e.x = text;
@@ -1501,6 +1566,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     const pin = e.pin && getObj('pin', e.pin.id);
     if (pin) pin.set(pinLook(e));
     touch(e);
+    return true;
   };
 
   const onJournal = (msg, a, args) => {
@@ -1514,32 +1580,37 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
       Object.keys(parts).filter((p) => now - parts[p].t > 60000).forEach((p) => delete parts[p]);
       if (!parts[pid] || parts[pid].id !== id) parts[pid] = { id, all, t: now, got: [] };
       if (parts[pid].all !== all) { delete parts[pid]; return; }
+      parts[pid].t = now;
       parts[pid].got[n - 1] = data;
       if (parts[pid].got.filter(Boolean).length < all) return;
       const text = parts[pid].got.join('');
       delete parts[pid];
       let o;
-      try { o = JSON.parse(decodeURIComponent(text)); } catch (e) { tell(pid, 'Der Eintrag konnte nicht gelesen werden.'); return; }
+      try { o = JSON.parse(decodeURIComponent(text)); } catch (e) { sendJournal(pid, { no: id }); return; }
       if (!o || typeof o !== 'object' || Array.isArray(o)) return;
       if (o.loot && typeof o.loot === 'object' && !Array.isArray(o.loot)) onLoot(msg, o.loot);
-      else if (o.i) changeEntry(msg, o);
-      else addEntry(msg, o);
+      else {
+        const saved = o.i ? changeEntry(msg, o) : addEntry(msg, o);
+        sendJournal(pid, saved ? { ok: id } : { no: id });      // erst danach gibt das Browser-Skript den Entwurf auf
+      }
       return;
     }
     if (a === 'lade') {
+      if (Date.now() - (loadedAt[pid] || 0) < 2000) return;      // das ganze Journal ist gross, nicht im Sekundentakt schicken
+      loadedAt[pid] = Date.now();
       readers[pid] = true;
       sendJournal(pid, { all: 1, set: J().list.filter((e) => mayRead(pid, e.k)).map((e) => forClient(e, pid)), loot: lootFor(pid) });
       return;
     }
-    const e = J().list.find((x) => x.i === Number(args[0]));
-    if (!e || !mayRead(pid, e.k)) return;
+    const e = entryOf(pid, Number(args[0]));
+    if (!e) return;
     if (a === 'sperre') {
       if (!mayWrite(pid, e)) return;
       const l = lockInfo(e);
-      if (l && l.pid !== pid) { sendJournal(pid, { busy: e.i, n: l.n }); return; }
+      if (l && l.pid !== pid) { sendJournal(pid, { busy: numberFor(pid, e), n: l.n }); return; }
       const pl = getObj('player', pid);
       locks[e.i] = { pid, t: Date.now(), n: String((pl && pl.get('_displayname')) || 'Jemand') };
-      sendJournal(pid, { edit: e.i });
+      sendJournal(pid, { edit: numberFor(pid, e) });
       shareEntry(e);
     } else if (a === 'frei') {
       if (locks[e.i] && locks[e.i].pid === pid) { delete locks[e.i]; shareEntry(e); }
@@ -1575,7 +1646,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   const partyNames = () => [...new Set(findObjs({ _type: 'character' })
     .filter((c) => !c.get('archived') && String(c.get('controlledby') || '').split(',').some((pid) => pid && pid !== 'all' && !playerIsGM(pid)))
     .map((c) => String(c.get('name') || '').slice(0, 40)).filter(Boolean))].sort().slice(0, 20);
-  const lootFor = (pid) => ({ coins: L().coins, log: L().log, names: partyNames(), items: L().items.filter((x) => !x.v || playerIsGM(pid)) });
+  const lootFor = (pid) => ({ coins: L().coins, log: L().log, names: partyNames(), items: L().items.filter((x) => !x.v || playerIsGM(pid)).map((x) => ({ i: numberFor(pid, x), n: x.n, c: x.c, x: x.x, to: x.to, v: x.v })) });
   const coinText = (c) => COINS.filter(([k]) => c[k]).map(([k, t]) => `${c[k]} ${t}`).join(', ');
   const lootBook = () => {
     let h = L().book ? getObj('handout', L().book) : null;
@@ -1593,7 +1664,8 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     const gm = playerIsGM(pid);
     const pl = getObj('player', pid);
     const who = String((pl && pl.get('_displayname')) || 'Unbekannt').slice(0, 40);
-    const it = L().items.find((x) => x.i === o.i && (gm || !x.v));
+    const it = L().items.find((x) => numberFor(pid, x) === o.i && (gm || !x.v));
+    const number = (x) => { if (!x.v && !x.o) { L().on = (L().on || 0) + 1; x.o = L().on; } return x; };
     const clean = (t, n) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, n);
     const count = (v) => Math.min(9999, Math.max(1, Math.floor(Number(v)) || 1));
     let line = '';
@@ -1622,7 +1694,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
       if (!n || L().items.length >= 400) return;
       L().n += 1;
       quiet = gm && Boolean(o.v);
-      L().items.push({ i: L().n, n, c: count(o.c), x: clean(o.x, 200), to: '', v: quiet || undefined });
+      L().items.push(number({ i: L().n, n, c: count(o.c), x: clean(o.x, 200), to: '', v: quiet || undefined }));
       line = `${count(o.c) > 1 ? `${count(o.c)} × ` : ''}${n} gefunden`;
     } else if (!it) return;
     else if (o.op === 'gib') {
@@ -1634,11 +1706,12 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
       if (!same && c < it.c && L().items.length >= 400) { tell(pid, 'Die Beuteliste ist voll. Der Stapel wurde nicht geteilt.'); return; }
       it.c -= c;
       if (same) same.c += c;
-      else { L().n += 1; L().items.push({ i: L().n, n: it.n, c, x: it.x, to, v: it.v }); }
+      else { L().n += 1; L().items.push(number({ i: L().n, n: it.n, c, x: it.x, to, v: it.v })); }
       if (!it.c) L().items = L().items.filter((x) => x !== it);
       line = `${c > 1 ? `${c} × ` : ''}${it.n} an ${to || 'die Gruppe zurück'}`;
     } else if (o.op === 'zeigen' && gm) {
       delete it.v;
+      number(it);
       line = `${it.n} gefunden`;
     } else if (o.op === 'weg') {
       const c = Math.min(it.c, count(o.c === undefined ? it.c : o.c));
@@ -1651,6 +1724,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     L().g = J().rev;
     if (!quiet) {                       // Verdecktes hinterlaesst bei den Spielern keine Spur
       L().r = J().rev;
+      J().pub = (J().pub || 0) + 1;
       L().log = L().log.concat({ a: who, t: Date.now(), x: line }).slice(-25);
     }
     Object.keys(readers).forEach((x) => { if (onlinePlayer(x) && S().clients[x] && (!quiet || playerIsGM(x))) sendJournal(x, { loot: lootFor(x) }); });
@@ -1861,6 +1935,11 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     const cmd = cmdRaw.toLowerCase();
     if (cmd === 'weiter') {
       if (mayAdvance(msg.playerid)) { next(); safeDraw(); }
+      // Der Spieler darf nicht merken, dass ein Verdeckter dran ist. Die Spielleitung bekommt dafuer Bescheid.
+      else if (mayAdvance(msg.playerid, true) && Date.now() - askedNext > 10000) {
+        askedNext = Date.now();
+        whisper('Ein Spieler möchte weiterschalten. Gerade ist aber eine Figur dran, die er nicht sieht.');
+      }
       return;
     }
     if (cmd === 'verbinden') {
@@ -1910,8 +1989,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     if (cmd === 'notiz') {
       const x = msg.content.trim().replace(/^!\w+\s+notiz\s*/i, '');
       if (!x) { tell(msg.playerid, 'So geht es: <b>!leiste notiz Der Wirt lügt</b>'); return; }
-      addEntry(msg, { k: playerIsGM(msg.playerid) ? 'sl' : 'gr', x });
-      tell(msg.playerid, 'Notiz gespeichert.');
+      if (addEntry(msg, { k: playerIsGM(msg.playerid) ? 'sl' : 'gr', x })) tell(msg.playerid, 'Notiz gespeichert.');
       syncOverlay();
       return;
     }
@@ -2137,6 +2215,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     initState();
     tidy();
     clear();
+    try { closePins(); } catch (e) { log(`${NAME}: ${e.stack || e}`); }
     if (typeof IniLeiste !== 'undefined') whisper('<b>Achtung:</b> Das alte Skript IniLeiste läuft noch mit. Bitte lösche es unter Mod-Skripte, sonst passiert alles doppelt.');
     on('chat:message', (msg) => {
       try { onChat(msg); } catch (e) {
@@ -2146,6 +2225,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     });
     on('change:campaign:turnorder', safeDraw);
     ['add:attribute', 'change:attribute:current'].forEach((x) => on(x, (at) => { if (at.get('name') === 'npc') delete sheets[at.get('_characterid')]; }));
+    ['change:player:_displayname', 'change:character:name', 'change:character:controlledby', 'add:character'].forEach((x) => on(x, () => { chars.at = 0; }));
     on('change:player:_online', (pl) => {
       if (!pl.get('_online')) { delete S().clients[pl.id]; delete parts[pl.id]; delete sentSig[pl.id]; }
     });

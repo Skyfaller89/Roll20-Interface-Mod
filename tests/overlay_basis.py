@@ -2,6 +2,7 @@ import os
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 os.makedirs('tests/out', exist_ok=True)
 from playwright.sync_api import sync_playwright
+from bruecke import verbinden
 H='''<body style="margin:0;background:repeating-linear-gradient(45deg,#2a141c 0 30px,#1c0f1a 30px 60px);height:3000px"><div id="rightsidebar" style="position:fixed;right:0;top:0;width:340px;height:100%;background:#302338">
 <div id="textchat"><div class="content"></div></div><div id="textchat-input"><textarea>Entwurf</textarea><button>Senden</button></div></div>
 <script>window.sent=[];document.querySelector('#textchat-input button').onclick=()=>sent.push(document.querySelector('textarea').value)</script></body>'''
@@ -9,10 +10,11 @@ with sync_playwright() as p:
     b=p.chromium.launch(executable_path=__import__('os').environ.get('CHROME') or None,args=['--no-sandbox']);pg=b.new_page(viewport={'width':1400,'height':700});er=[]
     pg.on('pageerror',lambda e:er.append(str(e)))
     svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><rect width="9" height="9" fill="#8ab"/><circle cx="4.5" cy="4" r="2" fill="#edc"/><path d="M1 9a3.5 3 0 0 1 7 0" fill="#654"/></svg>'
+    verbinden(pg)
     pg.route('**/*',lambda r:r.fulfill(body=svg,content_type='image/svg+xml') if 'd20.io' in r.request.url else r.fulfill(body=H,content_type='text/html'))
     pg.goto('https://app.roll20.net/editor/');pg.add_script_tag(path='src/InterfaceUpdate-Overlay.user.js')
     pg.wait_for_timeout(3300);assert len(pg.evaluate('sent'))==1 and pg.evaluate('sent')[0].startswith('!leiste verbinden neu ');assert pg.input_value('textarea')=='Entwurf'
-    add='t=>{const d=document.createElement("div");d.className="message whisper";d.innerHTML="<span class=by>(From IniLeiste):</span>"+t;document.querySelector("#textchat .content").append(d)}'
+    add='t=>{const d=document.createElement("div");d.className="message whisper";d.innerHTML="<span class=by>(From IniLeiste):</span>"+sign(t);document.querySelector("#textchat .content").append(d)}'
     pg.evaluate(add,open('tests/fixtures/m1.txt').read());pg.wait_for_timeout(800);pg.screenshot(path='tests/out/o1.png');assert not pg.is_visible('.message')
     X='[...document.querySelector("#inileiste-overlay").shadowRoot.querySelectorAll(".card")].map(c=>[c.getBoundingClientRect().left,c.innerText.trim(),c.className])'
     print(sorted(pg.evaluate(X)))
@@ -78,7 +80,7 @@ with sync_playwright() as p:
     h0=J('r.querySelector(".rim").getBoundingClientRect().width');sz=pg.get_by_label('Größe');sz.focus();pg.keyboard.press('End');pg.wait_for_timeout(400);h1=J('r.querySelector(".rim").getBoundingClientRect().width');assert h1>h0*1.2,(h0,h1)
     bx=J('(a=>[a.left,a.right])(r.querySelector(".bar").getBoundingClientRect())');assert bx[0]>=-1 and bx[1]<=1061,bx
     pg.get_by_label('Initiativewerte zeigen').uncheck();pg.get_by_label('Verzierung zeigen').uncheck();assert not pg.locator('.val').first.inner_text() and not pg.locator('.deco').first.is_visible();pg.wait_for_timeout(300);pg.screenshot(path='tests/out/s2.png');keep=op()
-    pg.reload();pg.add_script_tag(path='src/InterfaceUpdate-Overlay.user.js');pg.wait_for_timeout(300);pg.evaluate(add,pg.evaluate(hexm,w(9.822e15,True,L)));pg.wait_for_timeout(700)
+    pg.reload();pg.add_script_tag(path='src/InterfaceUpdate-Overlay.user.js');pg.wait_for_timeout(3400);pg.evaluate(add,pg.evaluate(hexm,w(9.822e15,True,L)));pg.wait_for_timeout(700)
     assert abs(op()-keep)<1e-6 and not pg.locator('.deco').first.is_visible(),'gespeichert';B('Meine Leiste einstellen').click();B('Mein Interface zur').click();B('Wirklich zur').click();assert abs(op()-.94)<.001 and pg.locator('.deco').first.is_visible();pg.wait_for_timeout(500);pg.screenshot(path='tests/out/s3.png');B('SL-Menü').click();assert last()=='!leiste'
     pg.evaluate('window.K=[];["keydown","keyup"].forEach(t=>document.addEventListener(t,e=>K.push([t,e.key.toLowerCase(),e.isTrusted,e.keyCode])))')
     pg.evaluate(add,pg.evaluate(hexm,dict(w(9.8225e15,False,[(q,z,v,{}) for q,z,v,o in L]),color='#12c46a')));pg.wait_for_timeout(300)
@@ -130,19 +132,19 @@ with sync_playwright() as p:
     pg.evaluate('sent.length=0;setView(.9,0,0,0)');pg.keyboard.press('x');pg.wait_for_timeout(200);assert not P_() and pg.get_by_text('nur bei dir zu sehen').is_visible();pg.wait_for_timeout(2600)
     pg.evaluate(add,'INIPING1:abc:1e90ff:-PageABCDE:900,700:');pg.wait_for_timeout(300);assert P_()==['!leiste pingersatz abc'],P_()
     pg.evaluate('sent.length=0;setView(.6,40,-60)');pg.locator('#textchat-input textarea').click();pg.keyboard.type('xx');assert not P_();pg.locator('#textchat-input textarea').fill('');print('ping ok')
-    pg.evaluate('localStorage.setItem("inileiste-einstellungen","kaputt")');pg.reload();pg.add_script_tag(path='src/InterfaceUpdate-Overlay.user.js');pg.wait_for_timeout(300);pg.evaluate(add,pg.evaluate(hexm,w(9.823e15,True,L)));pg.wait_for_timeout(300);assert abs(op()-.94)<.001
+    pg.evaluate('localStorage.setItem("inileiste-einstellungen","kaputt")');pg.reload();pg.add_script_tag(path='src/InterfaceUpdate-Overlay.user.js');pg.wait_for_timeout(3400);pg.evaluate(add,pg.evaluate(hexm,w(9.823e15,True,L)));pg.wait_for_timeout(300);assert abs(op()-.94)<.001
     # ---- Journal
-    pg.reload();pg.add_script_tag(path='src/InterfaceUpdate-Overlay.user.js');pg.wait_for_timeout(300)
+    pg.reload();pg.add_script_tag(path='src/InterfaceUpdate-Overlay.user.js');pg.wait_for_timeout(3400)
     pg.evaluate('''()=>{let n=0,no=0;const DB=window.DB=[
       {i:1,k:'gr',d:'2026-12-16',t:Date.parse('2026-12-16T20:10'),a:'Haku',x:'Der Wirt im **Nachtstein** hat gelogen.\\n- Er kennt die Riesen\\n- {rot|Blut} am Tresen',h:'Der Wirt',own:false,pin:true},
       {i:2,k:'gr',d:'2026-12-30',t:Date.parse('2026-12-30T19:30'),a:'SL',gm:true,q:'offen',h:'Die Frostriesen aufhalten',x:'Findet heraus, warum die Riesen nach Süden ziehen.',own:false},
       {i:3,k:'sl',d:'2026-12-30',t:Date.parse('2026-12-30T19:00'),a:'SL',m:'Deadstone Cleft',h:'Geheimgang',x:'Hinter dem Wasserfall. **Kayalithica** weiß davon.',own:true},
       {i:4,k:'gr',d:'2026-12-30',t:Date.parse('2026-12-30T21:05'),a:'Kalyan',x:'<img src=x onerror=alert(1)> [böse](javascript:alert(1)) [gut](https://example.org/a)',own:true}];n=4;
-      const send=o=>{no++;encodeURIComponent(JSON.stringify(o)).replace(/[!'()*~]/g,c=>'%'+c.charCodeAt(0).toString(16)).match(/.{1,300}/g).forEach((x,i,a)=>{const d=document.createElement('div');d.className='message whisper';d.textContent='(From Interface Update): INIJRN1:'+no+':'+(i+1)+':'+a.length+':'+x+':';document.querySelector('#textchat .content').append(d)})};window.sendJ=send;
+      const send=o=>{no++;encodeURIComponent(JSON.stringify(o)).replace(/[!'()*~]/g,c=>'%'+c.charCodeAt(0).toString(16)).match(/.{1,300}/g).forEach((x,i,a)=>{const d=document.createElement('div');d.className='message whisper';d.textContent=sign('(From Interface Update): INIJRN1:'+no+':'+(i+1)+':'+a.length+':'+x+':');document.querySelector('#textchat .content').append(d)})};window.sendJ=send;
       const buf={};document.querySelector('#textchat-input button').addEventListener('click',()=>{const v=document.querySelector('textarea').value.split(' ');if(v[1]!=='j')return;const see=e=>window.GM||e.k==='gr';
         if(v[2]==='lade')send({all:1,set:DB.filter(see)});if(v[2]==='sperre')send({edit:+v[3]});if(v[2]==='weg'){DB.splice(DB.findIndex(e=>e.i==v[3]),1);send({del:+v[3]})}
         if(v[2]==='quest'){const e=DB.find(e=>e.i==v[3]);e.q=v[4];send({set:[e]})}
-        if(v[2]==='teil'){(buf[v[3]]=buf[v[3]]||[])[v[4]-1]=v[6];if(buf[v[3]].filter(Boolean).length==v[5]){const o=window.LAST=JSON.parse(decodeURIComponent(buf[v[3]].join('')));let e=o.i&&DB.find(e=>e.i===o.i);if(e)Object.assign(e,{h:o.h,x:o.x,u:1});else{e={i:++n,k:o.k,d:o.d,t:Date.now(),a:'Ich',h:o.h||'',x:o.x,q:o.q||'',own:true,gm:window.GM,pin:!!o.pin};DB.push(e)}send({set:[e]})}}})}''')
+        if(v[2]==='teil'){(buf[v[3]]=buf[v[3]]||[])[v[4]-1]=v[6];if(buf[v[3]].filter(Boolean).length==v[5]){const o=window.LAST=JSON.parse(decodeURIComponent(buf[v[3]].join('')));let e=o.i&&DB.find(e=>e.i===o.i);if(e)Object.assign(e,{h:o.h,x:o.x,u:1});else{e={i:++n,k:o.k,d:o.d,t:Date.now(),a:'Ich',h:o.h||'',x:o.x,q:o.q||'',own:true,gm:window.GM,pin:!!o.pin};DB.push(e)}send({set:[e]});if(window.STUMM)return;send(window.VOLL?{no:v[3]}:{ok:v[3]})}}})}''')
     def jm(t,gm,rev,**k): return dict(w(t,gm,[(q,z,v,o if gm else {}) for q,z,v,o in L]),jrev=rev,jpin=True,**k)
     pg.evaluate('window.GM=false');pg.evaluate(add,pg.evaluate(hexm,jm(9.9001e15,False,4)));pg.wait_for_timeout(700);assert 'new' in pg.locator('button.book').get_attribute('class');pg.mouse.click(300,560)
     B('Kampagnen-Journal').click();pg.wait_for_timeout(300);W=pg.locator('.win:not(.cfg)');assert B('Notizen').is_visible() and not W.get_by_role('button',name='Nur SL').count();assert 'Geheimgang' not in W.inner_text() and 'Wirt' in W.inner_text();assert W.locator('img').count()==0 and W.locator('a').count()==1;assert 'Sitzung vom 30.12.2026' in W.inner_text();assert 'new' not in pg.locator('button.book').get_attribute('class')
@@ -160,5 +162,22 @@ with sync_playwright() as p:
     pg.evaluate('sendJ({set:[Object.assign({},DB[0],{lock:"Quin"})]})');pg.wait_for_timeout(100);assert W.locator('[data-id="1"] button:disabled').count()==1 and 'Quin schreibt' in W.inner_text()
     W.locator('[data-id="4"]').get_by_role('button',name='Bearbeiten').click();pg.wait_for_timeout(100);W.get_by_label('Text',exact=True).fill('neu');W.get_by_role('button',name='Speichern').click();assert pg.evaluate('LAST')['i']==4;pg.wait_for_timeout(100);d=W.locator('[data-id="4"]');d.get_by_role('button',name='Eintrag löschen').click();d.get_by_role('button',name='Eintrag löschen').click();assert last()=='!leiste j weg 4';pg.wait_for_timeout(100);assert d.count()==0
     pg.keyboard.press('j');assert pg.get_by_label('Für die Spieler sichtbar').is_visible();pg.keyboard.type('Geheim');pg.keyboard.press('Enter');assert pg.evaluate('LAST')['k']=='sl';print('journal ok')
+    # A9: Der Entwurf bleibt, bis die Mod das Speichern bestaetigt
+    jt=pg.get_by_label('Schnellnotiz',exact=True);pg.evaluate('window.VOLL=true;0');pg.mouse.click(300,560);pg.keyboard.press('j');pg.keyboard.type('Wichtig');pg.keyboard.press('Enter');pg.wait_for_timeout(200);assert jt.is_visible() and jt.input_value()=='Wichtig' and pg.get_by_text('Nicht gespeichert').is_visible()
+    pg.evaluate('window.VOLL=false;0');jt.focus();pg.keyboard.press('Enter');pg.wait_for_timeout(200);assert not jt.is_visible() and pg.get_by_text('Notiz gespeichert').is_visible()
+    if W.is_hidden():B('Kampagnen-Journal').click()
+    W.get_by_role('button',name='Neue Quest').click() if W.get_by_role('button',name='Neue Quest').count() else (W.get_by_role('button',name='Quests').click(),W.get_by_role('button',name='Neue Quest').click())
+    T2=W.get_by_label('Text',exact=True);T2.fill('Langer Text');pg.evaluate('window.STUMM=true;0');SP=W.get_by_role('button',name='Speichern');SP.click();pg.wait_for_timeout(300);assert T2.input_value()=='Langer Text' and SP.is_disabled();pg.wait_for_timeout(10200);assert T2.input_value()=='Langer Text' and SP.is_enabled() and pg.get_by_text('Keine Antwort von der Mod').is_visible()
+    pg.evaluate('window.STUMM=false;window.VOLL=true;0');SP.click();pg.wait_for_timeout(200);assert T2.input_value()=='Langer Text';pg.evaluate('window.VOLL=false;0');SP.click();pg.wait_for_timeout(300);assert T2.count()==0
+    pg.evaluate("window.CI=document.querySelector('#textchat-input');CI.id='weg';0");pg.mouse.click(300,560);pg.keyboard.press('j');pg.keyboard.type('Ohne Chat');pg.keyboard.press('Enter');pg.wait_for_timeout(100);assert jt.input_value()=='Ohne Chat' and pg.get_by_text('nicht erreichbar').is_visible();pg.evaluate("CI.id='textchat-input';0");pg.keyboard.press('Escape')
+    print('entwurf ok')
+    # A7: kaputte und widerspruechliche Pakete stoeren nicht
+    pg.evaluate("for(const t of ['INIJRN1:900:0:2:x:','INIJRN1:900:3:2:x:','INIJRN1:900:1:99999:x:','INIJRN1:901:1:2:%7B:','INIJRN1:901:1:3:%7B:','INIJRN1:902:1:1:null:','INIJRN1:903:1:1:5:'])("+add+")(t)");pg.wait_for_timeout(100)
+    # A13: langsames Bild erscheint noch, verdraengt aber kein neueres
+    pic=lambda:pg.evaluate("[...document.querySelector('#inileiste-overlay').shadowRoot.querySelectorAll('.card .pic img')].map(i=>i.src)")
+    def bild(t,u): m=jm(t,True,99);m['list']=[{**m['list'][0],'src':u,'alt':'','key':'bild'}];pg.evaluate(add,pg.evaluate(hexm,m))
+    pg.route('**/langsam/**',lambda r:HALT.append(r));HALT=[]
+    bild(9.94e15,'https://files.d20.io/images/langsam/a/med.png');pg.wait_for_timeout(300);bild(9.941e15,'https://files.d20.io/images/neu/a/med.png');pg.wait_for_timeout(500);[r.fulfill(body=svg,content_type='image/svg+xml') for r in HALT];HALT.clear();pg.wait_for_timeout(400);assert pic()==['https://files.d20.io/images/neu/a/med.png'],pic()
+    bild(9.942e15,'https://files.d20.io/images/langsam/b/med.png');pg.wait_for_timeout(8600);[r.fulfill(body=svg,content_type='image/svg+xml') for r in HALT];pg.wait_for_timeout(400);assert len(pic())==1 and 'langsam/b' in pic()[0],pic();pg.unroute('**/langsam/**');print('bilder ok')
     pg.evaluate(add,pg.evaluate(hexm,dict(t=9.95e15,off=True,gm=False,next=False,list=[])));pg.wait_for_timeout(200);assert not pg.locator('.bar').is_visible()
     assert not er,er;pg.reload();pg.add_script_tag(path='src/InterfaceUpdate-Overlay.user.js');pg.wait_for_timeout(20000);assert pg.get_by_text('antwortet nicht').is_visible();print('overlay ok')

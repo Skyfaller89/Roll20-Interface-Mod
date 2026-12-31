@@ -2,6 +2,7 @@ import os
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 os.makedirs('tests/out', exist_ok=True)
 from playwright.sync_api import sync_playwright
+from bruecke import verbinden
 T=['Select','Pan','Draw','Text','Measure','Dice','Turn Order','Place Pin','Hide/Reveal Mask','Lighting','Dynamic Lighting','Effects']
 tb=''.join(f'<div class="toolbar-button-outer" data-n="{t}"><div class="icon-slot"><span>i</span></div><span class="label">{t}</span></div>' for t in T)
 lay=''.join(f'<div class="toolbar-button-outer" data-l="{l}"><div class="icon-slot"><span>i</span></div><span class="label">{t}</span></div>' for t,l in [('Tokens','objects'),('GM','gmlayer'),('Map','map'),('Foreground','foreground')])
@@ -21,10 +22,11 @@ const act=h=>q('.tabmenu li',l=>l.classList.toggle('ui-tabs-active',l.firstChild
 document.addEventListener('keydown',e=>{{if(e.ctrlKey||e.keyCode===36)hits.push('Taste '+e.keyCode);if(e.ctrlKey&&e.keyCode===77)currentEditingLayer='map'}});
 const c=document.getElementById('babylonCanvas');c.addEventListener('wheel',e=>hits.push('Rad '+e.deltaY+e.altKey));c.width=1400;c.height=800;const g=c.getContext('2d');g.fillStyle='#6f7a58';g.fillRect(0,0,1400,800);g.strokeStyle='#0003';for(let i=0;i<1400;i+=50){{g.strokeRect(i,-1,50,900);g.strokeRect(-1,i,1500,50)}}</script></body></html>'''
 hexm='''l=>"INILEISTE1:"+encodeURIComponent(JSON.stringify(l)).split("").map(c=>c.charCodeAt(0).toString(16)).join("")+":"'''
-add='t=>{const d=document.createElement("div");d.className="message whisper";d.innerHTML=t;document.querySelector("#textchat .content").append(d)}'
+add='t=>{const d=document.createElement("div");d.className="message whisper";d.innerHTML=sign(t);document.querySelector("#textchat .content").append(d)}'
 svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><rect width="9" height="9" fill="#8ab"/><circle cx="4.5" cy="4" r="2" fill="#edc"/><path d="M1 9a3.5 3 0 0 1 7 0" fill="#654"/></svg>'
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path=__import__('os').environ.get('CHROME') or None,args=['--no-sandbox']);pg=b.new_page(viewport={'width':1400,'height':800});er=[];pg.on('pageerror',lambda e:er.append(str(e)))
+    verbinden(pg)
     pg.route('**/*',lambda r:r.fulfill(body=svg,content_type='image/svg+xml') if 'd20.io' in r.request.url else r.fulfill(body=H,content_type='text/html'))
     def load():
         pg.goto('https://app.roll20.net/editor/');pg.add_script_tag(path='src/InterfaceUpdate-Overlay.user.js');pg.wait_for_timeout(3300)

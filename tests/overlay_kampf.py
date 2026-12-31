@@ -2,6 +2,7 @@ import os
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 os.makedirs('tests/out', exist_ok=True)
 from playwright.sync_api import sync_playwright
+from bruecke import verbinden
 H='''<body style="margin:0;background:repeating-linear-gradient(45deg,#2a141c 0 30px,#1c0f1a 30px 60px);height:3000px"><div id="rightsidebar" style="position:fixed;right:0;top:0;width:340px;height:100%;background:#302338">
 <div id="textchat"><div class="content"></div></div><div id="textchat-input"><textarea>Entwurf</textarea><button>Senden</button></div></div>
 <script>window.sent=[];document.querySelector('#textchat-input button').onclick=()=>sent.push(document.querySelector('textarea').value)</script></body>'''
@@ -9,12 +10,13 @@ with sync_playwright() as p:
     b=p.chromium.launch(executable_path=__import__('os').environ.get('CHROME') or None,args=['--no-sandbox']);pg=b.new_page(viewport={'width':1400,'height':700});er=[]
     pg.on('pageerror',lambda e:er.append(str(e)))
     svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><rect width="9" height="9" fill="#8ab"/><circle cx="4.5" cy="4" r="2" fill="#edc"/><path d="M1 9a3.5 3 0 0 1 7 0" fill="#654"/></svg>'
+    verbinden(pg)
     pg.route('**/*',lambda r:r.fulfill(body=svg,content_type='image/svg+xml') if 'd20.io' in r.request.url else r.fulfill(body=H,content_type='text/html'))
     pg.goto('https://app.roll20.net/editor/');pg.add_script_tag(path='src/InterfaceUpdate-Overlay.user.js')
     pg.wait_for_timeout(3300)
     hexm='''l=>"INILEISTE1:"+encodeURIComponent(JSON.stringify(l)).split("").map(c=>c.charCodeAt(0).toString(16)).join("")+":"'''
     import json,urllib.parse
-    add='t=>{const d=document.createElement("div");d.className="message whisper";d.innerHTML="<span class=by>(From IniLeiste):</span>"+t;document.querySelector("#textchat .content").append(d)}'
+    add='t=>{const d=document.createElement("div");d.className="message whisper";d.innerHTML="<span class=by>(From IniLeiste):</span>"+sign(t);document.querySelector("#textchat .content").append(d)}'
     B=lambda n,**k:pg.get_by_role('button',name=n,**k);T=[1e15]
     L=[('a','ally','18',dict(ds=dict(s=1,f=2),fx=[])),('b','foe','15',dict(re=True)),('c','ally','12',dict(ds=dict(s=0,f=3,x='tot'))),('d','ally','9',dict(re=True)),('e','foe','4',{})]
     def m(gm,**k):
