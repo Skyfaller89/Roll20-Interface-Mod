@@ -16,7 +16,8 @@
 | Stahl | `#7d8c92` | Linien, Verzierung |
 | Nebel | `#a9b8bd` | Nebentexte |
 | Hellgrau | `#dfe3e4` | Rahmen der Figur am Zug |
-| Elfenbein | `#fff1cf`, `#ecdcb2` | Icons (abgetöntes Weiß) |
+| Elfenbein | `#fff1cf`, `#ecdcb2` | Zeichen und Papier in den Sets Siegel und Pergament |
+| Weiß | `#ffffff` | Icons im Standard-Set „Abenteuer“ |
 | Leder | `#4a2c17`, `#8a5a33` | Knöpfe der neuen Oberfläche |
 | Gold | `#d9b45a`, `#f6c231` | Hervorhebung |
 | Gegnerrot | `#8f1d1d` | Hintergrund bei Gegnern ohne Bild |
@@ -48,16 +49,16 @@ Pointer und Ping: Farbe des Spielers in Roll20, Ersatz `#e02b2b`.
 
 ## Icons
 
-- Raster 32 × 32, SVG in Einzelpfaden, Quellen in `assets/icons/`.
+- Raster 32 × 32, SVG in Einzelpfaden, einzeln als SVG und PNG in `medien/icons/`. Maßgeblich ist `UI_ICONS` im Browser-Skript, `medien/icons/export.py` holt die Dateien daraus.
 - Sechs Sets, je Bereich wählbar: A Klar (`k`), **B Abenteuer (`a`, Standard)**, C Juwel (`j`), D Arkan (`d`), E Siegel (`e`), F Pergament (`f`).
-- Neue Funktion heißt: Icon in allen sechs Sets ergänzen.
+- Neue Funktion heißt: Icon in allen sechs Sets ergänzen und `export.py` neu ausführen.
 
 ## Marker
 
 - WebM (VP9 mit Transparenz), 1024 × 1024, 24 Bilder/s, nahtlose Schleife von 7,5 s, eine Umdrehung pro Minute.
-- Drei Formen (Lichtkranz, Strahlennova, Lichtwirbel), je in Blauweiß (Spieler), Rot (NPC) und Gold: `assets/marker/`.
+- Drei Formen (Lichtkranz, Strahlennova, Lichtwirbel), je in Blauweiß (Spieler), Rot (NPC) und Gold: `medien/marker/aktuell_drehend_23-25/`.
 - Die Mitte bleibt frei. Standardgröße 1,5 × Token, folgt der Tokengröße.
-- Erzeugt mit `assets/marker-quellen/art6.py` (Python mit numpy, OpenCV, scipy, dazu ffmpeg).
+- Erzeugt mit `medien/marker/quellen/art6.py` (Python mit numpy, OpenCV, scipy, dazu ffmpeg).
 
 ## Bedienung
 

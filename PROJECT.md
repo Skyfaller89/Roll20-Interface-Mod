@@ -29,7 +29,7 @@ Interface Update (früher „IniLeiste“) ist eine Erweiterung für Roll20. Sie
 - Wer am Zug ist, wird ein Drittel größer gezeigt. Der Initiativewert steht unter dem Porträt.
 - Porträts kommen von den Token-Bildern.
 - Marker um das Token am Zug: bläulich-weiß für Spieler, rot für NPC, automatischer Wechsel, dezenter Strahlenkranz, langsame Drehung statt Pulsieren.
-- Icon-Set der neuen Oberfläche: „Abenteuer“, abgetöntes Weiß.
+- Icon-Set der neuen Oberfläche: „Abenteuer“ in Weiß.
 - Pointer und Ping nutzen die Roll20-Farbe des jeweiligen Spielers. Die Tasten sind frei wählbar.
 - Spieler sehen im Journal nur Quests, von der SL Geteiltes und die Einträge der Gruppe.
 

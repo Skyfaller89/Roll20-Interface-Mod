@@ -12,8 +12,7 @@
 | Ordner | Inhalt |
 |---|---|
 | `src/` | aktueller Code |
-| `assets/` | Marker und Icons |
-| `vorschau/` | Bilder der Oberfläche, Icons und Marker |
+| `medien/` | Icons, Marker und Bilder, sortiert |
 | `tests/` | automatische Tests |
 | `archiv/` | alte Fassungen, nur zum Nachschlagen |
 
