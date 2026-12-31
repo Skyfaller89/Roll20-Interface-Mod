@@ -22,7 +22,7 @@ setO([{id:A.id,pr:21},{id:H.id,pr:19},{id:B.id,pr:15},{id:C.id,pr:9},{id:'-1',cu
 const all=()=>Object.values(objs).slice(base);const made=()=>all().filter(o=>o.a.layer&&o.a.layer!=='gmlayer');const gmo=()=>all().filter(o=>o.a.layer==='gmlayer'&&!o.a.name);
 ev['change:campaign:turnorder'].forEach(f=>f());await wait(700);
 assert.equal(made().filter(o=>o.a._type!=='pathv2'&&o.a._type!=='path').length,0,'nichts ausser dem Marker auf der Karte');assert.equal(made().length,1);assert.equal(VS(),'21,15,9,1');assert.equal(VS(1),'21,19,15,9,1');
-assert(chat.some(m=>/Interface Update 8\.0 läuft/.test(m)));
+assert(chat.some(m=>/Interface Update 8\.1 läuft/.test(m)));
 const ringO=()=>made().filter(o=>(o.a.points||o.a.path||'').length>400||/images\/77\//.test(o.a.imgsrc||''));
 const cx=o=>o.a.x??o.a.left;
 assert.equal(ringO().length,1);assert(cx(ringO()[0])===700);
@@ -214,7 +214,7 @@ setO([{id:A.id,pr:21},{id:C.id,pr:9},{id:H.id,pr:19}]);ev2();say('!leiste start'
 say('!leiste weiter');say('!leiste weiter');assert.equal(H.a.layer,'gmlayer');say('!leiste weiter');assert.equal(S0().round,2);assert.equal(H.a.layer,'objects');assert(/Verstärkung ist da/.test(chat.filter(m=>/Verst/.test(m)).at(-1)));H.a.layer='gmlayer';
 // Timer
 say('!leiste timer 90');say('!leiste verbinden',P.id);const dec=m=>JSON.parse(decodeURIComponent(m.match(/INILEISTE1:([0-9a-f]+):/)[1].match(/../g).map(h=>String.fromCharCode(parseInt(h,16))).join('')));const inb=()=>dec(chat.filter(m=>m.startsWith('/w "Pia" INI')).at(-1));
-S0().turnAt-=100000;S0().turnAtPub-=100000;say('!leiste verbinden',P.id);assert.equal(inb().time.left,0);say('!leiste start');say('!leiste zustand Blind 2','gm',sel(H));let d=inb();assert(d.time.left<=90000&&d.wounds===true);assert(!JSON.stringify(d).includes('Blind')&&!JSON.stringify(d).includes(H.id)&&!JSON.stringify(d).includes('Geheim')&&!JSON.stringify(d).includes('kind'));assert.equal(d.you,'next','verdeckter Gegner wird uebergangen');
+S0().turnAt-=100000;S0().turnAtPub-=100000;Object.values(S0().pages).forEach(x=>{x.at-=100000});say('!leiste verbinden',P.id);assert.equal(inb().time.left,0);say('!leiste start');say('!leiste zustand Blind 2','gm',sel(H));let d=inb();assert(d.time.left<=90000&&d.wounds===true);assert(!JSON.stringify(d).includes('Blind')&&!JSON.stringify(d).includes(H.id)&&!JSON.stringify(d).includes('Geheim')&&!JSON.stringify(d).includes('kind'));assert.equal(d.you,'next','verdeckter Gegner wird uebergangen');
 say('!leiste weiter');say('!leiste weiter');assert.equal(inb().you,'now');
 say('!leiste timer 0');assert.equal(inb().time,undefined);
 say('!leiste extras');say('!leiste zustaende');assert(chat.at(-1).includes('Blind'));say('!leiste zustandweg alle');say('!leiste');const mm=chat.at(-1);assert(![...mm.matchAll(/\]\((!leiste[^)]*)\)/g)].some(x=>(x[1].match(/\{/g)||[]).length!==(x[1].match(/\}/g)||[]).length),'Klammern im Menue');

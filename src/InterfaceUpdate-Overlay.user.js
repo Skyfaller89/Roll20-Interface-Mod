@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Interface Update für Roll20
 // @namespace    inileiste
-// @version      9.0
-// @description  Feste Leiste mit Initiative, Heiltränken, Ansichten, neues Interface, Aktionen, Journal, Beute, Kalender, Pointer und Ping. Läuft nur zusammen mit der Mod Interface Update ab 8.0 im Spiel.
+// @version      9.1
+// @description  Feste Leiste mit Initiative, Heiltränken, Ansichten, neues Interface, Aktionen, Journal, Beute, Kalender, Pointer und Ping. Läuft nur zusammen mit der Mod Interface Update ab 8.1 im Spiel.
 // @match        https://app.roll20.net/editor
 // @match        https://app.roll20.net/editor/*
 // @run-at       document-idle
@@ -14,7 +14,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '9.0';
+  const VERSION = '9.1';
   if (typeof document === 'undefined') { // versehentlich als Roll20-Mod eingefügt
     log('FALSCHE DATEI: Das ist das Browser-Skript für Tampermonkey. Hier gehört InterfaceUpdate.js hinein.');
     return;
@@ -263,14 +263,15 @@
     .foe1 .top .face{position:relative;flex:none;width:38px;height:38px;overflow:hidden;border-radius:4px;background:#8f1d1d;display:flex;align-items:center;justify-content:center;font-weight:700}
     .foe1 .face img,.foe1 .face video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
     .foe1 .who{flex:1;min-width:0}.foe1 .who b{display:block;font:700 16px/1.2 Georgia,serif;overflow-wrap:anywhere}.foe1 .who small{color:#a9b8bd;font-size:12px}
-    .foe1 .life{display:flex;align-items:center;gap:5px;padding:3px 8px}.foe1 .life span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.foe1 .life em{font-style:normal;font-weight:700}
-    .foe1 .life input{flex:none;width:46px;height:26px}.foe1 .life.dead span{text-decoration:line-through;opacity:.6}
+    .foe1 .life{display:flex;align-items:center;gap:5px;padding:3px 8px}.foes .life .aim{flex:1;min-width:0;padding:0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;font-size:14px;background:none;border-color:transparent}.foes .life .aim[aria-pressed=true]{border-color:#d9b45a}.foes .life.one .aim{border-color:transparent;pointer-events:none}.foe1 .life em{font-style:normal;font-weight:700}
+    .foe1 .life input{flex:none;width:46px;height:26px}.foe1 .life.dead .aim{text-decoration:line-through;opacity:.6}
     .foe1 .life .hurt{background:#8f1d1d}.foe1 .life .heal{background:#1f6b3a}
     .foe1 .body{padding:4px 10px 10px}.foe1 .body h4{margin:10px 0 3px;padding-bottom:2px;border-bottom:1px solid #d9b45a;color:#d9b45a;font:700 15px Georgia,serif}
     .foe1 p{margin:3px 0;overflow-wrap:anywhere;white-space:pre-line}.foe1 p b{color:#ecdcb2}.foe1 .kind{font-style:italic;color:#c3ced2}
     .foe1 .abil{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin:8px 0;text-align:center;font-size:12px}
     .foe1 .abil b{display:block;color:#d9b45a}.foe1 .abil button{width:100%;min-width:0;height:22px;margin-top:3px;padding:0;font-size:12px}
     .foe1 .roll{display:inline-block;height:auto;min-height:22px;margin:2px 4px 2px 0;padding:1px 7px;background:#2c2618;border-color:#d9b45a;font-size:12px}
+    .foes button:disabled{opacity:.5;cursor:default}
     .foes :focus-visible{outline:2px solid #d9b45a;outline-offset:1px}
     button.foetab{position:fixed;right:auto;width:auto;height:32px;padding:0 11px;border-radius:16px;border-color:#d9b45a;background:#2c2618;font-size:13px;z-index:5}
     @keyframes pulse{0%,100%{opacity:0}50%{opacity:1}}
@@ -1687,6 +1688,7 @@
   const foeTitle = document.createElement('b');
   const foeSmall = foeBtn('–', 'Gegnerbögen minimieren', () => setFoeView(prefs.foeView === 'klein' ? 'auf' : 'klein'));
   const foeLoud = foeBtn('👁', 'Würfe offen zeigen', () => { prefs.foeOpen = !prefs.foeOpen; savePrefs(); showFoes(); });
+  const foeTries = new Map(); // Bogen -> vergebliche Anfragen
   const zoomFoes = (by) => { prefs.foeZoom = Math.max(50, Math.min(120, prefs.foeZoom + by)); savePrefs(); placeFoes(); };
   const foeGrip = div('grip', foeTitle, foeLoud, foeBtn('A−', 'Gegnerbögen kleiner', () => zoomFoes(-10)), foeBtn('A+', 'Gegnerbögen größer', () => zoomFoes(10)),
     foeBtn('⟳', 'Bögen neu lesen', () => askFoes([...foeCards.values()].map((c) => c.id), true)), foeSmall, foeBtn('✕', 'Gegnerbögen ausblenden', () => setFoeView('zu')));
@@ -1696,9 +1698,9 @@
 
   // Immer ganz im Bild halten, auch nach einer Änderung der Fenstergröße
   const placeFoes = () => {
-    const z = prefs.foeZoom / 100;
+    const z = Math.min(prefs.foeZoom / 100, (window.innerWidth - 8) / 330); // auf schmalen Fenstern kleiner statt abgeschnitten
     const x = Math.max(0, Math.min(window.innerWidth - 330 * z, prefs.foeX));
-    const y = Math.max(0, Math.min(window.innerHeight - 60, prefs.foeY));
+    const y = Math.max(0, Math.min(window.innerHeight - Math.min(160, window.innerHeight / 2), prefs.foeY));
     [foeWin, foeTab].forEach((el) => { el.style.left = `${x}px`; el.style.top = `${y}px`; });
     foeWin.style.setProperty('--fz', z);
     foeWin.style.setProperty('--top', `${y}px`);
@@ -1725,37 +1727,51 @@
   }));
   window.addEventListener('resize', placeFoes);
 
+  const foeWait = (id) => { const f = foeData.get(id); return f ? (f.none ? 30000 : Infinity) : 10000; }; // Fehlendes später noch einmal versuchen
+  let foeLate = null;
   const askFoes = (ids, fresh) => {
     const now = performance.now();
-    const need = [...new Set(ids)].filter((id) => id && id !== '-' && (fresh || (!foeData.has(id) && now - (foeAsked.get(id) || -1e9) > 10000)));
-    if (!need.length) return;
-    need.forEach((id) => foeAsked.set(id, now));
-    say(`!leiste bogen${fresh ? ' neu' : ''} ${need.slice(0, 20).join(' ')}`);
+    if (fresh) foeTries.clear();
+    const need = [...new Set(ids)].filter((id) => id && id !== '-' && (fresh || (now - (foeAsked.get(id) || -1e9) > foeWait(id) && (foeTries.get(id) || 0) < 3)));
+    // Die Mod nimmt höchstens 20 Bögen je Anfrage
+    for (let i = 0; i < need.length; i += 20) {
+      const part = need.slice(i, i + 20);
+      if (!say(`!leiste bogen${fresh ? ' neu' : ''} ${part.join(' ')}`)) break;
+      part.forEach((id) => { foeAsked.set(id, now); foeTries.set(id, (foeTries.get(id) || 0) + 1); });
+    }
+    if (need.length) { clearTimeout(foeLate); foeLate = setTimeout(() => showFoes(), 10500); }
   };
   const readFoe = (f) => {
-    if (!f || !f.i) return;
+    if (!f || !f.i || !model.gm) return;
     foeData.set(f.i, f);
+    if (!f.none) foeTries.delete(f.i);
     showFoes();
   };
   // Eine Zeile je Figur: TP ansehen, Schaden und Heilung eintragen
-  const lifeRow = (w) => {
+  const lifeRow = (w, pick) => {
     const row = div('life');
-    const name = document.createElement('span');
+    const name = foeBtn('', '', pick);
+    name.className = 'aim';
     const hp = document.createElement('em');
     const n = document.createElement('input');
-    n.setAttribute('aria-label', `TP-Änderung für ${w.n}`);
     const go = (kind) => {
       if (!/^\d{1,4}$/.test(n.value.trim()) || !Number(n.value)) { n.focus(); return; }
-      say(`!leiste ${kind} ${w.i} ${n.value.trim()}`);
-      n.value = '';
+      if (say(`!leiste ${kind} ${w.i} ${n.value.trim()}`)) n.value = '';
+      else tell('Der Chat ist gerade nicht erreichbar. Die Eingabe bleibt stehen.', 4000);
     };
-    const hurt = foeBtn('−', `Schaden für ${w.n}`, () => go('schaden'));
-    const heal = foeBtn('+', `Heilung für ${w.n}`, () => go('heilen'));
+    const hurt = foeBtn('−', '', () => go('schaden'));
+    const heal = foeBtn('+', '', () => go('heilen'));
     hurt.classList.add('hurt');
     heal.classList.add('heal');
     n.addEventListener('keydown', (e) => { if (e.key === 'Enter') go('schaden'); });
     row.append(name, hp, n, hurt, heal);
-    return { row, name, hp };
+    const named = (text) => {
+      if (name.textContent === text) return;
+      name.textContent = text;
+      n.setAttribute('aria-label', `TP-Änderung für ${text}`);
+      [[name, `Würfe für ${text}`], [hurt, `Schaden für ${text}`], [heal, `Heilung für ${text}`]].forEach(([b, t]) => { b.title = t; b.setAttribute('aria-label', t); });
+    };
+    return { row, name, hp, named };
   };
   const fact = (name, text) => {
     const p = document.createElement('p');
@@ -1765,8 +1781,12 @@
     return p;
   };
   const statBlock = (f, tok) => {
-    const roll = (what) => say(`!leiste npcwurf ${tok()} ${what}${prefs.foeOpen ? ' offen' : ''}`);
+    const roll = (what) => say(`!leiste npcwurf ${tok()} ${what} ${f.rev}${prefs.foeOpen ? ' offen' : ''}`);
     const rollBtn = (text, title, what) => { const b = foeBtn(text, title, () => roll(what)); b.classList.add('roll'); return b; };
+    // Fehlt ein Wert im Bogen, gibt es einen Strich und keinen Wurf
+    const shut = (b, title) => { b.disabled = true; b.title = `${title}: im Bogen nicht lesbar`; b.setAttribute('aria-label', b.title); return b; };
+    const known = (v) => v !== null && v !== undefined;
+    const die = (v, text, title, what) => { const b = foeBtn(known(v) ? text(plus(v)) : text('–'), title, () => roll(what)); return known(v) ? b : shut(b, title); };
     if (f.none) return [fact('Kein Bogen lesbar.', 'Der Bogen fehlt oder lässt sich nicht auslesen.')];
     const out = [];
     if (f.ty) { const k = div('kind'); k.textContent = f.ty; out.push(k); }
@@ -1776,11 +1796,11 @@
       const [score, mod, save] = f.ab[i];
       const b = document.createElement('b');
       b.textContent = n;
-      return div('', b, `${score}`, foeBtn(plus(mod), `Probe ${n}`, () => roll(`a${i}`)), foeBtn(`R ${plus(save)}`, `Rettungswurf ${n}`, () => roll(`s${i}`)));
+      return div('', b, known(score) ? `${score}` : '–', die(mod, (v) => v, `Probe ${n}`, `a${i}`), die(save, (v) => `R ${v}`, `Rettungswurf ${n}`, `s${i}`));
     })));
     if (f.sk.length) {
       const p = fact('Fertigkeiten', '');
-      p.append(...f.sk.map(([n, v], i) => rollBtn(`${n} ${plus(v)}`, `${n} würfeln`, `f${i}`)));
+      p.append(...f.sk.map(([n, v], i) => { const b = die(v, (t) => `${n} ${t}`, `${n} würfeln`, `f${i}`); b.classList.add('roll'); return b; }));
       out.push(p);
     }
     facts([['Schadensanfälligkeiten', f.vu], ['Schadensresistenzen', f.re], ['Schadensimmunitäten', f.im], ['Zustandsimmunitäten', f.ci], ['Sinne', f.se], ['Sprachen', f.la], ['Herausforderungsgrad', f.cr]]);
@@ -1789,8 +1809,8 @@
       h.textContent = s.t;
       out.push(h, ...s.a.map((a, ai) => {
         const p = fact(a.n ? `${a.n}.` : '', '');
-        const hits = [a.hit !== undefined && `Angriff ${plus(a.hit)}`, ...(a.dmg || []).map((d) => `${d.d} ${d.t}`.trim())].filter(Boolean);
-        if (hits.length) p.append(rollBtn(`🎲 ${hits.join(' · ')}`, `${a.n} würfeln`, `x${si}.${ai}`));
+        const hits = [a.hq ? 'Angriff –' : a.hit !== undefined && `Angriff ${plus(a.hit)}`, ...(a.dmg || []).map((d) => `${d.d} ${d.t}`.trim())].filter(Boolean);
+        if (hits.length) { const b = rollBtn(`🎲 ${hits.join(' · ')}`, `${a.n} würfeln`, `x${si}.${ai}`); p.append(a.hq ? shut(b, `${a.n} würfeln`) : b); }
         p.append([a.r && `Reichweite ${a.r.replace(/\.$/, '')}. `, a.x].filter(Boolean).join(''));
         return p;
       }));
@@ -1812,7 +1832,7 @@
     top.addEventListener('click', () => fold.click());
     const lives = div('lives');
     const body = div('body');
-    return { id, el: div('foe1', top, lives, body), pic: face, name, info, fold, lives, body, rows: new Map(), tok: '', shown: null };
+    return { id, el: div('foe1', top, lives, body), pic: face, name, info, fold, lives, body, rows: new Map(), tok: '', act: '', pick: '', shown: null };
   };
 
   const showFoes = () => {
@@ -1832,7 +1852,7 @@
     foeCount = count;
     foeWin.hidden = !count || prefs.foeView === 'zu';
     foeTab.hidden = !count || prefs.foeView !== 'zu';
-    if (!count) { foeCards.forEach((c) => c.el.remove()); foeCards = new Map(); foeShut.clear(); foeSig = ''; foeTurn = ''; return; }
+    if (!count) { foeCards.forEach((c) => { c.picId = null; c.el.remove(); }); foeData.clear(); foeAsked.clear(); foeTries.clear(); clearTimeout(foeLate); foeCards = new Map(); foeShut.clear(); foeSig = ''; foeTurn = ''; return; }
     foeTab.textContent = `📜 Gegnerbögen (${count})`;
     foeTab.title = 'Gegnerbögen einblenden';
     foeTitle.textContent = `Gegner (${count})`;
@@ -1849,7 +1869,11 @@
       if (!c) { c = makeFoe(k, g.id); foeCards.set(k, c); }
       const f = foeData.get(g.id);
       setPicture(c, g.m);
-      c.tok = g.who[0].i;
+      // Gewürfelt wird für die Figur am Zug, sonst für die angeklickte, sonst für die erste, die noch steht
+      const gone = (w) => /^0(\/|$)/.test(w.h || '');
+      const act = (g.who.find((w) => w.a) || {}).i || '';
+      if (act !== c.act) { c.act = act; if (act) c.pick = ''; }
+      c.tok = (g.who.find((w) => w.i === c.pick) || g.who.find((w) => w.i === act) || g.who.find((w) => !gone(w)) || g.who[0]).i;
       c.name.textContent = (f && f.n) || g.who[0].n.replace(/ \d+$/, '');
       c.info.textContent = [f && f.ac && `RK ${f.ac}`, `Initiative ${g.m.value}`, g.m.hidden && 'verdeckt'].filter(Boolean).join(' · ');
       c.el.classList.toggle('now', g.now);
@@ -1858,17 +1882,20 @@
       c.fold.hidden = slim;
       c.body.hidden = shut;
       g.who.forEach((w) => {
-        if (!c.rows.has(w.i)) { const r = lifeRow(w); c.rows.set(w.i, r); c.lives.append(r.row); }
+        if (!c.rows.has(w.i)) { const r = lifeRow(w, () => { c.pick = w.i; showFoes(); }); c.rows.set(w.i, r); c.lives.append(r.row); }
         const r = c.rows.get(w.i);
-        r.name.textContent = w.n;
+        r.named(w.n);
+        r.name.setAttribute('aria-pressed', String(w.i === c.tok));
+        r.row.classList.toggle('one', g.who.length < 2);
         r.hp.textContent = w.h ? `${w.h} TP` : 'ohne TP';
-        r.row.classList.toggle('dead', /^0(\/|$)/.test(w.h || ''));
+        r.row.classList.toggle('dead', gone(w));
       });
       c.rows.forEach((r, i) => { if (!g.who.some((w) => w.i === i)) { r.row.remove(); c.rows.delete(i); } });
-      const want = g.id === '-' ? 'ohne' : f || 'warten';
+      const late = !f && foeTries.get(g.id) >= 2;
+      const want = g.id === '-' ? 'ohne' : f || (late ? 'keine Antwort' : 'warten');
       if (c.shown !== want) {
         c.shown = want;
-        c.body.replaceChildren(...(f && g.id !== '-' ? statBlock(f, () => c.tok) : [fact('', g.id === '-' ? 'Mit diesem Token ist kein Bogen verknüpft.' : 'Bogen wird gelesen …')]));
+        c.body.replaceChildren(...(f && g.id !== '-' ? statBlock(f, () => c.tok) : [fact('', g.id === '-' ? 'Mit diesem Token ist kein Bogen verknüpft.' : late ? 'Keine Antwort von der Mod. Mit ⟳ neu versuchen.' : 'Bogen wird gelesen …')]));
       }
     });
     const order = [...groups.keys()].join();
@@ -2282,6 +2309,13 @@
     used.push(el);
     if (used.length > 25) used.shift().remove();
   };
+  // Nur Nachrichten ausblenden, die ganz aus einer technischen Nachricht bestehen. Wer so etwas mitten im Satz schreibt, bleibt lesbar.
+  const PURE = /^(?:\(From [^)]*\):?\s*)?INI(?:KEY1:\w+:\w{16}|LEISTE1:[0-9a-f]+:K\w{16}|JRN1:\d+:\d+:\d+:[^\s:]*:K\w{16}|(?:SPUR|PING)1:\S+:K\w{16}):$/;
+  const technical = (el) => {
+    const copy = el.cloneNode(true);
+    copy.querySelectorAll('.by, .tstamp, .avatar, .spacer').forEach((x) => x.remove());
+    return PURE.test(copy.textContent.trim());
+  };
   const handle = (text) => {
     const hit = MARK.exec(text);
     if (hit) {
@@ -2311,15 +2345,15 @@
       const signed = /:K(\w{16}):\s*$/.exec(text);
       const key = /INIKEY1:(\w+):(\w{16}):\s*$/.exec(text);
       if (key) {
+        if (key[1] !== nonce) { if (technical(el)) stash(el); return; } // für einen anderen Tab bestimmt
         stash(el);
-        if (key[1] !== nonce) return; // für einen anderen Tab bestimmt
         if (seal && seal !== key[2]) { last = 0; connected = false; jrParts.clear(); }
         seal = key[2];
         return;
       }
       // Vor dem Schlüsselaustausch und mit fremdem Schlüssel keinerlei Nutzdaten annehmen
       if (!seal || !signed || signed[1] !== seal) {
-        if (signed) stash(el); // für jemand anderen bestimmt; Getipptes bleibt sichtbar stehen
+        if (signed && technical(el)) stash(el); // für jemand anderen bestimmt; Getipptes bleibt sichtbar stehen
         return;
       }
       stash(el);

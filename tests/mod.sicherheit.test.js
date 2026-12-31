@@ -26,7 +26,11 @@ const setup = (opt = {}) => {
   const order = (...t) => w.order(t.map((x, i) => ({ id: x.id, pr: 30 - i })));
   const pub = () => w.chat.filter((m) => !m.startsWith('/w '));
   // T[0] bis T[3] gehoeren Pia, Quin, Rolf und Tom, ab T[4] sind es Gegner
-  return { ...w, G, P, Q, R, inbox, models, last: (p) => models(p).at(-1), packs, put, join, order, pub };
+  const foe = (c) => packs(w.pl[0]).map((x) => x.foe).filter((x) => x && x.i === c.id).at(-1);
+  const attrs = (c, o) => Object.entries(o).forEach(([name, current]) => mkOrSet(c, name, current));
+  const mkOrSet = (c, name, current) => { const at = [...w.objs.values()].find((x) => x.a._type === 'attribute' && x.a._characterid === c.id && x.a.name === name); if (at) { at.a.current = current; w.fire('change:attribute', at); } else w.mk('attribute', { _characterid: c.id, name, current }); };
+  const roll = async (t, what, rev, open = '', p = G) => { const n = w.chat.length; w.say(`!leiste npcwurf ${t.id} ${what} ${rev} ${open}`, p.id); await wait(10); return w.chat.slice(n); };
+  return { ...w, foe, attrs, roll, G, P, Q, R, inbox, models, last: (p) => models(p).at(-1), packs, put, join, order, pub };
 };
 
 const tests = {
@@ -76,7 +80,7 @@ const tests = {
     assert.deepEqual([f.v, f.ac, f.acx, f.hp, f.hpf, f.cr, f.n], ['2014', '11', 'hide armor', '59', '7d10+21', '2', 'Oger x']); assert.deepEqual(f.ab[0], [19, 4, 4]); assert.deepEqual(f.ab[1], [8, -1, -1]); assert.deepEqual(f.ab[4], [7, -2, 1]); assert.deepEqual(f.sk, [['Wahrnehmung', 2]]);
     assert.deepEqual(f.sec.map((s) => s.t), ['Merkmale', 'Zauber', 'Aktionen', 'Legendäre Aktionen']); assert.deepEqual(f.sec[2].a.map((a) => a.n), ['Greatclub', 'Javelin', 'Brüllen'], 'Reihenfolge des Bogens'); assert.equal(f.sec[2].a[0].hit, 6); assert.equal(f.sec[2].a[0].dmg.length, 1); assert.equal(f.sec[2].a[2].x, 'Alle hören es.'); assert.deepEqual(f.sec[1].a.map((a) => a.n), ['Zaubertricks', 'Grad 2']);
     // Wuerfe: verdeckt nur an die SL, offen nur bei sichtbarem Token und ohne verborgenen Namen
-    const roll = async (x, p = w.G) => { const n = w.chat.length; w.say(`!leiste npcwurf ${t.id} ${x}`, p.id); await wait(5); return w.chat.slice(n).filter((m) => !/INI/.test(m)); };
+    const roll = async (x, p = w.G) => { const n = w.chat.length; const [what, open = ''] = x.split(' '); w.say(`!leiste npcwurf ${t.id} ${what} ${f.rev} ${open}`, p.id); await wait(5); return w.chat.slice(n).filter((m) => !/INI/.test(m)); };
     const r = await roll('x2.0'); assert.equal(r.length, 1); assert(r[0].startsWith('/w gm ')); assert(/Greatclub/.test(r[0]) && /10 \+ 6 = <b>16/.test(r[0]) && /bludgeoning/.test(r[0]), r[0]);
     assert(/Rettungswurf WEI/.test((await roll('s4'))[0])); assert(/Wahrnehmung/.test((await roll('f0'))[0])); for (const x of ['x9.0', 'x2.9', 'f7', 'a9', 'q1', 'x2.2']) assert.equal((await roll(x)).length, 0, x);
     t.a.showplayers_name = false; const o = await roll('x2.0 offen'); assert(!o[0].startsWith('/w') && o[0].includes('Gegner:')); t.a.layer = 'gmlayer'; assert((await roll('x2.0 offen'))[0].startsWith('/w gm'));
@@ -84,7 +88,7 @@ const tests = {
   },
   'T11: kritischer Treffer verdoppelt die Wuerfel': async () => {
     const w = setup(); w.join(w.G); const chr = w.ch[5]; chr.a.controlledby = ''; Object.entries({ 'repeating_npcaction_-A_name': 'Biss', 'repeating_npcaction_-A_attack_flag': 'on', 'repeating_npcaction_-A_attack_tohit': '4', 'repeating_npcaction_-A_attack_damage': '2d6+3' }).forEach(([name, current]) => w.mk('attribute', { _characterid: chr.id, name, current }));
-    w.c.randomInteger = (n) => n; w.say(`!leiste npcwurf ${w.T[5].id} x0.0`, w.G.id); await wait(10); assert(/Kritisch/.test(w.chat.at(-1)) && /<b>27<\/b>/.test(w.chat.at(-1)), w.chat.at(-1));
+    w.c.randomInteger = (n) => n; w.say(`!leiste bogen ${chr.id}`, w.G.id); await wait(5); w.say(`!leiste npcwurf ${w.T[5].id} x0.0 ${w.foe(chr).rev}`, w.G.id); await wait(10); assert(/Kritisch/.test(w.chat.at(-1)) && /<b>27<\/b>/.test(w.chat.at(-1)), w.chat.at(-1));
   },
   'T11: Gegnerbogen 2024': async () => {
     for (const form of [(x) => x, JSON.stringify]) for (const live of [false, true]) {
@@ -236,9 +240,8 @@ const tests = {
   'B1: Namensgleichheit': () => {
     const w = setup(); w.ch[4].a.name = 'SL'; w.join(w.G, w.P); assert(!w.chat.some((m) => m.startsWith('/w "SL"'))); assert(w.chat.some((m) => m.startsWith('/w gm INILEISTE1')));
     w.ch[4].a.name = 'x'; w.fire('change:character:name', w.ch[4]); w.say('!leiste verbinden', w.G.id); assert(w.chat.at(-1).startsWith('/w "SL"')); w.ch[4].a.name = 'sl'; w.fire('change:character:name', w.ch[4]); w.say('!leiste verbinden', w.G.id); assert(w.chat.at(-1).startsWith('/w gm'), 'Umbenennen wirkt sofort');
-    // Spieler heisst wie seine Figur: laeuft ohne Warnung. Steuern sie auch andere: Warnung, die Leiste bleibt trotzdem.
+    // Spieler heisst wie seine Figur: laeuft ohne Warnung
     w.ch[0].a.name = 'Pia'; w.fire('change:character:name', w.ch[0]); w.say('!leiste verbinden', w.P.id); assert(!w.chat.some((m) => /trägt noch jemand/.test(m)));
-    w.ch[0].a.controlledby = 'all'; const n = w.models(w.P).length; w.say('!leiste verbinden', w.P.id); w.say('!leiste verbinden', w.P.id); assert.equal(w.chat.filter((m) => /trägt noch jemand/.test(m)).length, 1); assert.equal(w.models(w.P).length, n + 2);
   },
   'B2: Gegner auf einer Seite ohne Spieler bleiben geheim': () => {
     const w = setup(); const prep = w.mk('page', { width: 20, height: 20 }); w.join(w.G, w.P); w.T[4].a._pageid = w.T[5].a._pageid = prep.id; w.order(w.T[4], w.T[5]);
@@ -267,6 +270,97 @@ const tests = {
   'B4: Bogen 2024 ueber getSheetItem, Bogen 2014 auch ueber Attribute': async () => {
     const run = async (sheet) => { const w = setup({ sheet }); w.mk('attribute', { _characterid: w.ch[0].id, name: 'initiative_bonus', current: '4' }); w.say(`!leiste initiative normal ${w.T[0].id}`, w.P.id); await wait(20); return /\+ (\d+)\)/.exec(w.pub().filter((m) => /Initiative <b>/.test(m)).join())?.[1]; };
     assert.equal(await run(async () => '7'), '7'); assert.equal(await run(async () => undefined), '4'); assert.equal(await run(async () => { throw new Error('kein Feld'); }), '4'); assert.equal(await run(async (id, n) => (n === 'initiative_bonus' ? 0 : '')), '0', '0 ist ein gueltiger Bonus');
+  },
+  'F1: getrennte Gruppen merken nichts von den Zuegen der anderen': () => {
+    const w = setup(); const zwei = w.mk('page', { width: 20, height: 20 }); w.T[1].a._pageid = w.T[5].a._pageid = zwei.id; w.camp.a.playerspecificpages = { [w.Q.id]: zwei.id };
+    w.join(w.G, w.P, w.Q); w.S().turnTime = 60; w.S().camera = true;
+    // Quin faengt an, dann Pia, dann ein Gegner bei Quin. Pia ist auf ihrer Seite allein mit T4.
+    w.order(w.T[1], w.T[0], w.T[4], w.T[5]); w.say('!leiste start');
+    const go = () => { w.say('!leiste weiter'); w.tick(); };
+    const all = (p) => w.inbox(p).length; const pings = (page) => w.pings.filter((x) => x[2] === page).length;
+    go(); go(); assert.equal(w.last(w.P).list.findIndex((m) => m.active), 1, 'T4 ist dran');
+    const state = JSON.stringify({ ...w.last(w.P), t: 0, time: 0 }); let n = all(w.P); const c = pings(w.page.id);
+    go(); go(); assert.equal(w.last(w.G).round, 2); assert.equal(all(w.P), n, 'keine Nachricht an Pia'); assert.equal(w.last(w.P).round, 1); assert.equal(JSON.stringify({ ...w.last(w.P), t: 0, time: 0 }), state); assert.equal(pings(w.page.id), c, 'keine Kamerafahrt');
+    const q = w.last(w.Q); assert.equal(q.round, 2); assert.equal(q.you, 'now');
+    go(); assert.equal(w.last(w.P).round, 2); assert.equal(w.last(w.P).you, 'now'); n = all(w.Q); go(); assert.equal(all(w.Q), n, 'Quin merkt nichts von Pia und T4');
+    // rueckwaerts genauso
+    n = all(w.Q); w.say('!leiste zurueck'); assert.equal(all(w.Q), n); w.say('!leiste zurueck'); assert.equal(w.last(w.Q).you, 'now'); n = all(w.P); w.say('!leiste zurueck'); assert.equal(all(w.P), n, 'T5 gehoert zur anderen Seite');
+  },
+  'F1: Marker auf der Karte je Seite, Todesrettung ohne Seitenblick': () => {
+    const w = setup(); const zwei = w.mk('page', { width: 20, height: 20 }); w.T[1].a._pageid = zwei.id; w.camp.a.playerspecificpages = { [w.Q.id]: zwei.id }; w.T[0].a.bar3_value = 0;
+    w.join(w.G, w.P, w.Q); w.order(w.T[0], w.T[1]); w.say('!leiste start'); w.say('!leiste weiter'); w.say('!leiste weiter'); assert(w.last(w.P).ask, 'Wurf steht an');
+    const marks = () => [...w.objs.values()].filter((o) => ['path', 'pathv2'].includes(o.a._type)).map((o) => o.a._pageid || o.a.pageid).sort().join();
+    const n = w.inbox(w.P).length; const m = marks(); w.say('!leiste weiter'); assert.equal(w.inbox(w.P).length, n); assert(w.last(w.P).ask); assert.equal(marks(), m); assert(m.includes(w.page.id) && m.includes(zwei.id), m);
+    w.say(`!leiste tod ${w.T[0].id} wurf`, w.P.id); assert.equal(w.last(w.P).ask, undefined); w.say('!leiste weiter'); assert(w.last(w.P).ask, 'naechster eigener Zug');
+  },
+  'F1: Aufdecken, Seitenwechsel, Runde von Hand und Rundenzaehler': () => {
+    const w = setup(); const foe = w.T[5]; foe.a.layer = 'gmlayer'; w.join(w.G, w.P); w.order(foe, w.T[0], w.T[4]); w.say('!leiste start'); for (let i = 0; i < 3; i += 1) w.say('!leiste weiter');
+    assert.equal(w.last(w.G).round, 2); assert.equal(w.last(w.P).round, 1); w.say('!leiste runde 6'); assert.equal(w.last(w.G).round, 6); assert.equal(w.last(w.P).round, 5, 'verraet nicht, dass die neue Runde schon laeuft');
+    foe.a.layer = 'objects'; w.tick(); assert.equal(w.last(w.P).round, 6); assert.equal(w.last(w.P).list.findIndex((m) => m.active), 0);
+    // Pia geht mitten im Zug auf eine andere Seite und bekommt deren Stand
+    const zwei = w.mk('page', { width: 20, height: 20 }); w.T[0].a._pageid = zwei.id; w.camp.a.playerspecificpages = { [w.P.id]: zwei.id }; w.tick(); assert.equal(w.last(w.P).list.length, 1); assert.deepEqual(Object.keys(w.S().pages).sort(), [w.page.id, zwei.id].sort());
+    w.camp.a.playerspecificpages = false; w.T[0].a._pageid = w.page.id; w.tick(); assert.deepEqual(Object.keys(w.S().pages), [w.page.id]); assert.equal(w.last(w.P).list.length, 3);
+    // Eigene Eintraege der Zugreihenfolge sind fuer alle sichtbar, auch wenn sie hochzaehlen
+    foe.a.layer = 'gmlayer'; w.camp.a.turnorder = JSON.stringify([{ id: w.T[0].id, pr: 20 }, { id: foe.id, pr: 10 }, { id: '-1', custom: 'Runde', pr: 1, formula: '1' }]); w.tick(); const n = w.inbox(w.P).length; w.say('!leiste weiter'); assert.equal(w.inbox(w.P).length, n); w.say('!leiste weiter'); assert.equal(w.last(w.P).list.find((m) => m.active).value, '2');
+  },
+  'F1: ablaufende Zustaende verraten keinen verdeckten Zug': () => {
+    const w = setup(); const foe = w.T[5]; foe.a.layer = 'gmlayer'; const a = w.T[0]; w.join(w.G, w.P); w.order(a, foe, w.T[1]); w.say('!leiste start');
+    w.say('!leiste zustand Vergiftet 2', undefined, sel(a)); w.say('!leiste zustand Blind 1', undefined, sel(a)); const n = w.inbox(w.P).length; const sm = a.a.statusmarkers;
+    w.say('!leiste weiter'); assert.equal(w.inbox(w.P).length, n); assert.equal(a.a.statusmarkers, sm, 'Symbol bleibt bis zum naechsten sichtbaren Zug'); assert.deepEqual(w.last(w.G).list[0].fx, [{ n: 'Vergiftet', l: 1 }]);
+    w.say('!leiste zurueck'); assert.equal(w.inbox(w.P).length, n); assert.equal(w.S().effects[a.id].length, 2); w.say('!leiste weiter'); w.say('!leiste weiter'); assert.deepEqual(w.last(w.P).list[0].fx, [{ n: 'Vergiftet', l: 1 }]); assert.equal(a.a.statusmarkers, 'chemical-bolt@1');
+  },
+  'F2: offene Gegnerwuerfe nur an Spieler auf der Seite': async () => {
+    const w = setup(); const zwei = w.mk('page', { width: 20, height: 20 }); const t = w.T[5]; t.a._pageid = zwei.id; w.ch[5].a.controlledby = ''; w.camp.a.playerspecificpages = { [w.Q.id]: zwei.id }; w.join(w.G, w.P, w.Q); w.attrs(w.ch[5], { strength: 14 });
+    w.say(`!leiste bogen ${w.ch[5].id}`, w.G.id); await wait(5); const { rev } = w.foe(w.ch[5]); const texts = (l) => l.filter((m) => /Probe/.test(m));
+    let l = texts(await w.roll(t, 'a0', rev, 'offen')); assert.deepEqual(l.map((m) => m.split(' ').slice(0, 2).join(' ')).sort(), ['/w "Quin"', '/w gm']);
+    w.camp.a.playerspecificpages = false; w.camp.a.playerpageid = zwei.id; l = texts(await w.roll(t, 'a0', rev, 'offen')); assert.equal(l.length, 1); assert(!l[0].startsWith('/w')); l = texts(await w.roll(t, 'a0', rev)); assert(l.length === 1 && l[0].startsWith('/w gm'));
+  },
+  'F3: von Hand geaenderte Symbole bleiben': () => {
+    const w = setup(); const a = w.T[0]; const z = (x) => w.say(`!leiste zustand ${x}`, undefined, sel(a)); const off = () => w.say('!leiste zustandweg alle');
+    z('Vergiftet 2'); a.a.statusmarkers = 'chemical-bolt@9,red'; off(); assert.equal(a.a.statusmarkers, 'chemical-bolt@9,red');
+    a.a.statusmarkers = ''; z('Blind 2'); a.a.statusmarkers = 'bleeding-eye@2,bleeding-eye@2'; off(); assert.equal(a.a.statusmarkers, 'bleeding-eye@2', 'nur das eigene, einmal');
+  },
+  'F4: gleicher Name haelt die Zustellung an, danach kommt alles neu': () => {
+    const w = setup(); w.join(w.G, w.P, w.Q); w.order(w.T[0], w.T[1]); w.say('!leiste j lade', w.P.id); const to = (n) => w.chat.filter((m) => m.startsWith(`/w "${n}"`)).length; const pia = to('Pia');
+    w.Q.a._displayname = 'pia '; w.say('!leiste weiter'); w.put({ k: 'gr', x: 'waehrend der Pause' }, w.G); w.tick(); w.say('!leiste verbinden neu nonceneu123', w.P.id);
+    assert.equal(to('Pia'), pia); assert.equal(to('pia '), 0); assert.equal(w.chat.filter((m) => /trägt noch jemand/.test(m)).length, 2, 'je Spieler einmal'); assert(w.pub().some((m) => /nicht eindeutig/.test(m)));
+    w.Q.a._displayname = 'Quin'; w.tick(); const l = w.chat.filter((m) => m.startsWith('/w "Pia"')).slice(pia); assert(/INIKEY1:nonceneu123/.test(l[0]), 'erst der Schluessel'); assert(/INILEISTE1/.test(l[1])); assert.equal(w.last(w.P).list.length, 2); assert(w.packs(w.P).at(-1).all); assert(w.last(w.Q).list.length === 2);
+    // offline zaehlt nicht, "gm" und leere Namen nie zustellen, Figur mit fremdem Mitspieler haelt an
+    w.Q.a._displayname = 'Pia'; w.Q.a._online = false; w.say('!leiste weiter'); const n = to('Pia'); assert(n > pia + 2); w.P.a._displayname = 'GM'; w.say('!leiste weiter'); assert(!w.chat.some((m) => m.startsWith('/w "GM"')));
+    w.P.a._displayname = 'Pia'; w.ch[0].a.name = 'Pia'; w.ch[0].a.controlledby = 'all'; w.fire('change:character:name', w.ch[0]); w.say('!leiste weiter'); assert.equal(to('Pia'), n); w.ch[0].a.controlledby = w.P.id; w.tick(); assert(to('Pia') > n);
+  },
+  'F6: Zauber aus der eigenen Liste der NSC': async () => {
+    const w = setup(); w.join(w.G); w.attrs(w.ch[5], { 'repeating_spell-1_-A_spellname': 'Schild', 'repeating_spell-npc_-B_spellname': 'Feuerball', 'repeating_spell-npc_-C_spellname': 'Schild', 'repeating_spell-npc_-D_spellname': ' ' });
+    w.say(`!leiste bogen ${w.ch[5].id}`, w.G.id); await wait(5); assert.deepEqual(w.foe(w.ch[5]).sec[0].a, [{ n: 'Grad 1', x: 'Schild' }, { n: 'Weitere Zauber', x: 'Feuerball' }]);
+  },
+  'F7: fehlende Werte werden nicht erfunden': async () => {
+    const w = setup(); w.join(w.G); const [t, c] = [w.T[5], w.ch[5]]; const read = async () => { w.say(`!leiste bogen neu ${c.id}`, w.G.id); await wait(10); return w.foe(c); };
+    assert((await read()).none, 'leerer Bogen'); w.attrs(c, { strength: 14, npc_dex_save: '0', wisdom: '', 'repeating_npcaction_-A_name': 'Biss', 'repeating_npcaction_-A_attack_flag': 'on', 'repeating_npcaction_-A_attack_tohit': '', 'repeating_npcaction_-A_attack_damage': '1d6' });
+    const f = await read(); assert.deepEqual(f.ab, [[14, 2, 2], [null, null, 0], ...Array(4).fill([null, null, null])]); assert(f.sec[0].a[0].hq && f.sec[0].a[0].hit === undefined);
+    for (const x of ['a1', 's4', 'x0.0']) assert.equal((await w.roll(t, x, f.rev)).length, 0, x); assert.equal((await w.roll(t, 's1', f.rev)).length, 1, '0 ist ein Wert');
+    // 2024: Zauberangriff ohne bekanntes Attribut, fehlender Herausforderungsgrad
+    const I = { a: { type: 'Ability Score', ability: 'Strength', calculation: 'Set Base', valueFormula: { flatValue: 18 } }, b: { type: 'Attack', name: 'Strahl', attack: { type: 'Spell Attack', proficiencyLevel: 'Proficient' } }, c: { type: 'Damage', parentID: 'b', _diceCount: 2, diceSize: 'd8', ability: 'auto' }, d: { type: 'Attack', name: 'Hieb', attack: { type: 'Melee', proficiencyLevel: 'Proficient' } }, e: { type: 'Attack', name: 'Stoß', attack: { type: 'Melee' } } };
+    w.c.getSheetItem = async () => undefined; w.attrs(c, { store: { integrants: { integrants: I } } }); const g = await read(); assert.equal(g.v, '2024'); assert.deepEqual(g.ab[1], [null, null, null]); const [s1, s2, s3] = g.sec[0].a; assert(s1.hq && s1.dmg[0].d === '2d8+?'); assert(s2.hq, 'Uebungsbonus unbekannt'); assert.equal(s3.hit, 4);
+    w.attrs(c, { store: '{kaputt' }); assert((await read()).none, 'unlesbarer Bogen 2024 wird nicht als 2014 gedeutet');
+  },
+  'F9: die Figur am Zug ist gekennzeichnet': () => {
+    const w = setup(); w.join(w.G, w.P); const [x, y] = [w.T[5], w.T[6]]; [w.ch[5], w.ch[6]].forEach((c) => { c.a.controlledby = ''; }); y.a.represents = x.a.represents; y.a.name = x.a.name; y.a.imgsrc = x.a.imgsrc;
+    w.camp.a.turnorder = JSON.stringify([{ id: x.id, pr: 9 }, { id: y.id, pr: 9 }, { id: w.T[0].id, pr: 3 }]); w.say('!leiste start'); w.say('!leiste weiter'); const who = w.last(w.G).list.flatMap((m) => m.who); assert.deepEqual(who.filter((m) => m.a).map((m) => m.i), [y.id]); assert(!JSON.stringify(w.last(w.P)).includes('"who"'));
+  },
+  'F10: geaenderter Bogen wuerfelt keinen falschen Angriff': async () => {
+    const w = setup(); w.join(w.G); const [t, c] = [w.T[5], w.ch[5]]; const act = (id, n, hit) => w.attrs(c, { [`repeating_npcaction_${id}_name`]: n, [`repeating_npcaction_${id}_attack_flag`]: 'on', [`repeating_npcaction_${id}_attack_tohit`]: hit });
+    act('-A', 'Biss', '4'); act('-B', 'Klaue', '6'); w.say(`!leiste bogen ${c.id}`, w.G.id); await wait(5); const old = w.foe(c).rev; assert(/Biss/.test((await w.roll(t, 'x0.0', old))[0]));
+    w.attrs(c, { _reporder_repeating_npcaction: '-B,-A' }); w.fire('add:attribute', [...w.objs.values()].at(-1)); let l = await w.roll(t, 'x0.0', old); assert(!l.some((m) => /Angriff:/.test(m)) && l.some((m) => /noch einmal würfeln/.test(m))); assert.notEqual(w.foe(c).rev, old); assert.equal(w.foe(c).sec[0].a[0].n, 'Klaue');
+    assert(/Klaue/.test((await w.roll(t, 'x0.0', w.foe(c).rev))[0])); act('-B', 'Klaue', '11'); l = await w.roll(t, 'x0.0', w.foe(c).rev); assert(!l.some((m) => /Angriff:/.test(m))); assert(/\+ 11 =/.test((await w.roll(t, 'x0.0', w.foe(c).rev))[0]));
+    assert(/Browser-Skript aktualisieren/.test((await w.roll(t, 'x0.0', ''))[0] + w.chat.join()), 'altes Browser-Skript');
+  },
+  'F13, V2: Rechte nach dem Lesen, gemeinsame und begrenzte Abfragen': async () => {
+    const open = []; const w = setup({ chars: 14, toks: 14, sheet: () => new Promise((r) => open.push(r)) }); w.join(w.G); const store = () => ({ integrants: { integrants: { a: { type: 'Armor Class', calculation: 'Set Base', valueFormula: { flatValue: 12 } } } } }); w.ch.slice(4).forEach((c) => w.attrs(c, { store: store() })); const ids = w.ch.slice(4).map((c) => c.id).join(' ');
+    w.say(`!leiste bogen ${ids}`, w.G.id); w.say(`!leiste bogen ${ids}`, w.G.id); await wait(5); assert.equal(open.length, 4, 'hoechstens vier gleichzeitig');
+    const done = async () => { for (let i = 0; i < 12; i += 1) { open.splice(0).forEach((r) => r('12')); await wait(3); } }; const all = open.length; assert(all); await done(); w.ch.slice(4).forEach((c) => assert.equal(w.foe(c).ac, '12'));
+    const c = w.ch[5]; const { rev } = w.foe(c); w.fire('change:attribute', { get: () => c.id }); const n = w.chat.length; w.say(`!leiste bogen ${c.id}`, w.G.id); w.say(`!leiste npcwurf ${w.T[5].id} a0 ${rev}`, w.G.id); await wait(3); assert.equal(open.length, 1, 'eine Abfrage fuer beide'); const gm = w.c.playerIsGM; w.c.playerIsGM = () => false; await done(); assert.equal(w.chat.length, n, 'nichts nach Rollenverlust'); w.c.playerIsGM = gm;
+    // Token zeigt inzwischen auf einen anderen Bogen
+    w.fire('change:attribute', { get: () => c.id }); w.say(`!leiste npcwurf ${w.T[5].id} a0 ${rev}`, w.G.id); await wait(3); w.T[5].a.represents = w.ch[6].id; await done(); assert.equal(w.chat.length, n);
   }
 };
 

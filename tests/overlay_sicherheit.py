@@ -43,6 +43,11 @@ with sync_playwright() as p:
     A('Hallo '+enc(mod(2e14,'99')));print('Gefälschte Leiste angenommen?',val()=='99');assert val()=='18'
     A('INIKEY1: '+enc(mod(3e14,'98')));A(enc(mod(3.1e14,'97'))+'K'+'x'*16+':');A(f'INIKEY1:{n}x:'+'y'*16+':' if NEW else 'x');print('Weitere Fälschungen angenommen?',val() in('97','98'));assert val()=='18'
     if NEW: A(enc(mod(4e14,'17'))+f'K{K}:');assert val()=='17'
+    # F5: Wer so etwas mitten im Satz schreibt, bleibt lesbar. Reine technische Nachrichten an andere verschwinden.
+    vis=lambda t:pg.evaluate("t=>[...document.querySelectorAll('.message')].some(e=>e.textContent.includes(t)&&getComputedStyle(e).display!=='none')",t)
+    A('Schau mal, was da stand: INIKEY1:abcdefgh1:'+'z'*16+':');assert vis('Schau mal');A('Nochmal INILEISTE1:00:K'+'z'*16+':');assert vis('Nochmal')
+    A('<span class="by">(From Interface Update):</span><span class="tstamp">12:00</span>INIJRN1:1:1:1:%7B%7D:K'+'q'*16+':');assert not vis('q'*16);A('INIKEY1:andererTab1:'+'w'*16+':');assert not vis('w'*16)
+    pg.evaluate("document.querySelectorAll('.message').forEach(e=>/Schau mal|Nochmal/.test(e.textContent)&&e.remove())")
     # Neuer Schluessel, etwa nach geloeschtem Spielspeicher: alter gilt nicht mehr, auch fruehere Zeitstempel gehen wieder
     N='n'*16;A(f'INIKEY1:{n}:{N}:');A(enc(mod(5e14,'55'))+f'K{K}:');assert val()=='17';A(enc(mod(1e13,'16'))+f'K{N}:');assert val()=='16';K=N
     assert pg.evaluate("[...document.querySelectorAll('.message')].every(e=>!/K\\w{16}:\\s*$/.test(e.textContent)||getComputedStyle(e).display==='none')"),'Technische Nachricht sichtbar'

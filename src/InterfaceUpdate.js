@@ -1,4 +1,4 @@
-/* Interface Update 8.0 (frueher IniLeiste) - Mod-Teil. Laeuft nur zusammen mit dem Browser-Skript in Tampermonkey
+/* Interface Update 8.1 (frueher IniLeiste) - Mod-Teil. Laeuft nur zusammen mit dem Browser-Skript in Tampermonkey
  * Chat: !leiste  (oeffnet das Menue, nur fuer den SL)
  */
 /* global IniLeiste, on, state, Campaign, getObj, findObjs, createObj, sendChat, sendPing, playerIsGM, log, randomInteger, getSheetItem */
@@ -19,18 +19,17 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   const LAYERS = ['foreground', 'objects'];
   const isJump = () => Campaign().get('_release') === 'jumpgate';
 
-  const rings = {};      // Marker: 'pub' sehen alle, 'gm' liegt auf der SL-Ebene
+  const rings = {};      // Marker: je Spielerseite einer, 'gm' liegt auf der SL-Ebene
   let lastHp = {};       // TP der Konzentrierten beim letzten Blick
-  let lastTurn = null;
+  const lastTurn = {};    // je Seite, wer zuletzt angesteuert wurde
   let lastKeys = null;   // Reihenfolge beim letzten Blick, fuer den Rundenzaehler
   let goingBack = false;
-  const warned = {};
 
   const S = () => state[KEY];
   const esc = (t) => String(t).replace(/[&<>"'@{}[\]%|()]/g, (c) => `&#${c.charCodeAt(0)};`);
   const whisper = (html) => sendChat(NAME, `/w gm ${html}`, null, { noarchive: true });
 
-  const freshState = () => ({ on: true, clients: {}, keys: {}, effect: true, marker: '', markers: { spieler: '', npc: '' }, roles: {}, factors: {}, spin: false, gallery: [], camera: false, round: 1, roundPub: 1,
+  const freshState = () => ({ on: true, clients: {}, keys: {}, effect: true, marker: '', markers: { spieler: '', npc: '' }, roles: {}, factors: {}, spin: false, gallery: [], camera: false, round: 1, roundPub: 1, pages: {},
       hurt: true, skip: true, group: true, soon: true, hpBar: 3, turnTime: 0, turnAt: 0, turnAtPub: 0, pubTurn: '', foeSecret: true, shareInit: true, call: false, inits: {}, journal: { n: 0, rev: 0, on: 0, pub: 0, list: [], books: {} }, playerPins: true, ds: {}, acts: {}, useActs: true, loot: { n: 0, r: 0, on: 0, coins: {}, items: [], log: [] }, cal: { on: false }, effects: {}, tokenFx: true, marks: {}, undo: [], reinf: {}, markerSize: 1.5, layer: isJump() ? 'foreground' : 'objects', source: 'token', portraits: {}, objs: [] });
   const initState = () => {
     const defaults = freshState();
@@ -57,6 +56,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     number(now.journal, now.journal.list.filter((e) => e.k === 'gr'));
     number(now.loot, now.loot.items.filter((e) => !e.v));
     if (!now.journal.pub) now.journal.pub = now.journal.list.reduce((a, e) => (e.k === 'gr' ? Math.max(a, e.r || 0) : a), now.loot.r || 0);
+    Object.keys(now.pages).forEach((k) => { if (kind(now.pages[k]) !== 'object') delete now.pages[k]; });
     state[KEY] = Object.assign(now, { ver: 13 });
   };
   // Beim Start vergessen, was zu geloeschten Tokens gehoert
@@ -188,6 +188,10 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   };
   const playerPage = (pid) => splitPages()[pid] || Campaign().get('playerpageid');
   const openPages = () => [Campaign().get('playerpageid')].concat(Object.values(splitPages()));
+  const pagesNow = () => [...new Set(openPages())].filter(Boolean);
+  // Stand je Spielerseite: k = zuletzt sichtbare Figur am Zug, r = Runde, at = Beginn ihres Zugs,
+  // h = was am Ende ihres Zugs abgelaufen ist. So verraet nichts den Zug einer anderen Gruppe oder eines Verdeckten.
+  const pageState = (page) => S().pages[page] || { k: S().pubTurn, r: S().roundPub, at: S().turnAtPub };
 
   // Verdeckt: Token auf der SL-Ebene oder auf einer Seite, die der Spieler nicht sieht. Ohne Seite: die kein Spieler sieht.
   const SEEN_LAYERS = ['objects', 'foreground', 'map'];
@@ -204,18 +208,25 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     return Boolean(tok) && !isHidden(tok, page);
   };
 
-  // Wen sehen die Spieler am Zug? Ist ein Verdeckter dran, bleibt die letzte sichtbare Figur markiert.
-  // Mit pid gilt die Sicht dieses Spielers, ohne die aller Spieler zusammen.
-  const publicEntry = (o, pid) => {
+  // Wen sehen die Spieler am Zug? Ist ein Verdeckter oder eine andere Gruppe dran, bleibt die letzte sichtbare Figur markiert.
+  // Mit page gilt die Sicht auf dieser Seite, ohne die aller Spieler zusammen.
+  const publicEntry = (o, page = '') => {
     if (!o.length) return null;
-    const page = pid ? playerPage(pid) : '';
     if (isOpen(o[0], page)) return o[0];
     const fits = (e) => isOpen(e, page) && !isDown(tokenOf(e));
-    const kept = o.find((e) => keyOf(e) === S().pubTurn);
-    if (kept && fits(kept)) return kept;
-    // Eine andere Gruppe ist dran: Markiert bleibt, wer auf der eigenen Seite zuletzt am Zug war
-    const list = pid && kept && isOpen(kept) ? [...o].reverse() : o;
-    return list.find((e) => fits(e) && !atEnd(e)) || null;
+    const last = page ? pageState(page).k : S().pubTurn;
+    const kept = o.find((e) => keyOf(e) === last);
+    return kept && fits(kept) ? kept : o.find((e) => fits(e) && !atEnd(e)) || null;
+  };
+  const undoFx = (list, h) => {
+    const out = list.map((f) => (h.names.includes(f.n) && f.l ? { n: f.n, l: f.l + 1 } : f));
+    h.gone.forEach((n) => { if (!out.some((f) => f.n === n)) out.push({ n, l: 1 }); });
+    return out;
+  };
+  // Solange die Figur fuer die Spieler noch am Zug ist, duerfen ihre Zustaende nicht schon abgelaufen sein
+  const shownEffects = (key, page) => {
+    const p = pageState(page);
+    return p.h && p.k === key ? undoFx(effectsOf(key), p.h) : effectsOf(key);
   };
 
   // full = true liefert auch Verdecktes und darf nur an den SL gehen
@@ -224,7 +235,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     const seen = {};
     const list = [];
     const page = !full && pid ? playerPage(pid) : '';
-    const top = full ? order[0] : publicEntry(order, pid);
+    const top = full ? order[0] : publicEntry(order, page);
     order.forEach((e) => {
       const isTok = e.id && e.id !== '-1';
       const tok = isTok ? getObj('graphic', e.id) : null;
@@ -245,10 +256,10 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
         kind: tok ? JSON.stringify([tok.get('represents'), tok.get('name'), tok.get('imgsrc'), e.pr, hidden, S().reinf[tok.id] || 0]) : '',
         down: (S().hurt || S().skip) && isDown(tok),
         hurt: tok && S().hurt && !secret ? hurtLevel(tok) : 0,
-        fx: secret ? [] : effectsOf(keyOf(e)).map((f) => ({ n: f.n, l: f.l })),
+        fx: secret ? [] : (full ? effectsOf(keyOf(e)) : shownEffects(keyOf(e), page)).map((f) => ({ n: f.n, l: f.l })),
         ds: tok && S().ds[tok.id] ? { s: S().ds[tok.id].s, f: S().ds[tok.id].f, x: S().ds[tok.id].x || undefined } : undefined,
         re: Boolean(tok) && !secret && usedOf(tok.id).includes('r'),
-        who: full && tok ? [{ i: tok.id, n: tok.get('name') || 'Token', h: hpText(tok), u: usedOf(tok.id), c: markerRole(tok) === 'npc' ? tok.get('represents') || '-' : undefined }] : undefined,
+        who: full && tok ? [{ i: tok.id, n: tok.get('name') || 'Token', h: hpText(tok), u: usedOf(tok.id), a: e === top ? 1 : undefined, c: markerRole(tok) === 'npc' ? tok.get('represents') || '-' : undefined }] : undefined,
         count: 1,
         nth: 0,
         reinf: tok && hidden ? S().reinf[tok.id] || 0 : 0,
@@ -340,12 +351,12 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     g.objs.forEach(forget);
     delete rings[slot];
   };
-  const dropRings = () => ['pub', 'gm'].forEach(dropRing);
+  const dropRings = () => Object.keys(rings).forEach(dropRing);
 
   // hiddenToo nur fuer Dinge verwenden, die auf der SL-Ebene landen
-  const activeToken = (hiddenToo) => {
+  const activeToken = (hiddenToo, page) => {
     const o = readOrder();
-    return tokenOf(hiddenToo ? o[0] : publicEntry(o));
+    return tokenOf(hiddenToo ? o[0] : publicEntry(o, page));
   };
 
   const ringTick = (slot) => {
@@ -389,8 +400,9 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   const updateRing = () => {
     const show = S().on && S().effect;
     const real = show ? activeToken(true) : null;
-    const open = show ? activeToken() : null;
-    setRing('pub', open);
+    const pages = show ? pagesNow() : [];
+    Object.keys(rings).filter((x) => x !== 'gm' && !pages.includes(x)).forEach(dropRing);
+    pages.forEach((page) => setRing(page, activeToken(false, page)));
     setRing('gm', real && isHidden(real) ? real : null);
   };
 
@@ -403,16 +415,19 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     S().objs = [];
   };
 
-  // Bei Zugwechsel die Ansicht aller Spieler auf das Token am Zug schwenken
+  // Bei Zugwechsel die Ansicht der Spieler auf das Token am Zug schwenken, jede Seite fuer sich
   const moveCamera = () => {
-    const e = publicEntry(readOrder());
-    const id = e ? keyOf(e) : '';
-    if (id === lastTurn) return;
-    const first = lastTurn === null;
-    lastTurn = id;
-    const tok = activeToken();
-    if (first || !S().on || !S().camera || !tok) return;
-    sendPing(tok.get('left'), tok.get('top'), tok.get('_pageid') || tok.get('pageid'), null, true);
+    const o = readOrder();
+    pagesNow().forEach((page) => {
+      const e = publicEntry(o, page);
+      const id = e ? keyOf(e) : '';
+      if (id === lastTurn[page]) return;
+      const first = lastTurn[page] === undefined;
+      lastTurn[page] = id;
+      const tok = tokenOf(e);
+      if (first || !S().on || !S().camera || !tok) return;
+      sendPing(tok.get('left'), tok.get('top'), pageOf(tok), null, true);
+    });
   };
 
   const timeLeft = (at = S().turnAtPub) => (S().turnTime ? Math.max(0, S().turnTime * 1000 - (Date.now() - at)) : 0);
@@ -435,23 +450,39 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     if (Date.now() - chars.at > 10000) chars = { at: Date.now(), list: findObjs({ _type: 'character' }).map((x) => ({ n: plainName(x.get('name')), c: x })) };
     return chars.list.filter((x) => x.n === name).map((x) => x.c);
   };
+  // Koennte die Nachricht bei jemand anderem landen? Zaehlt nur, wer gerade da ist: Gefluestertes wird nicht gespeichert.
+  const paused = {};             // Spieler -> Name, fuer den gewarnt wurde
+  const waiting = {};            // Spieler -> Kennung seines Browsers, falls er sich waehrend der Pause angemeldet hat
+  const held = {};               // Spieler, die nach der Pause auch das Journal neu brauchen
+  const ambiguous = (pl, name) => {
+    if (!name || name === 'gm') return true;
+    const others = findObjs({ _type: 'player' }).filter((x) => x.id !== pl.id && x.get('_online') && !playerIsGM(x.id));
+    if (others.some((x) => plainName(x.get('_displayname')) === name)) return true;
+    return namedLike(name).some((x) => {
+      const by = String(x.get('controlledby') || '').split(',');
+      return others.some((q) => by.includes(q.id) || by.includes('all'));
+    });
+  };
+  // Leer heisst: nicht eindeutig zustellbar. Dann geht an diesen Spieler nichts, bis der Name geaendert ist.
   const address = (pl) => {
     const name = plainName(pl.get('_displayname'));
-    const twins = findObjs({ _type: 'player' }).some((x) => x.id !== pl.id && plainName(x.get('_displayname')) === name);
-    const same = namedLike(name);
-    if (playerIsGM(pl.id)) return !name || twins || same.length ? 'gm' : quoted(pl);
-    // Fuer Spieler bleibt die Zustellung bestehen: Ihre Nachrichten enthalten nichts Geheimes der Spielleitung
-    const shared = same.some((x) => String(x.get('controlledby') || '').split(',').some((id) => id && id !== pl.id && !playerIsGM(id)));
-    if ((twins || shared) && !warned[`name:${pl.id}:${name}`]) {
-      warned[`name:${pl.id}:${name}`] = true;
-      whisper(`Den Namen <b>${esc(pl.get('_displayname'))}</b> trägt noch jemand oder eine Figur, die auch andere steuern. Bitte ändert ihn, sonst können Nachrichten bei anderen landen.`);
+    if (playerIsGM(pl.id)) {
+      const twins = findObjs({ _type: 'player' }).some((x) => x.id !== pl.id && plainName(x.get('_displayname')) === name);
+      return !name || name === 'gm' || twins || namedLike(name).length ? 'gm' : quoted(pl);
     }
-    return quoted(pl);
+    if (!ambiguous(pl, name)) { delete paused[pl.id]; return quoted(pl); }
+    if (paused[pl.id] !== name) {
+      paused[pl.id] = name;
+      whisper(`Den Namen <b>${esc(pl.get('_displayname'))}</b> trägt noch jemand oder eine Figur, die auch andere steuern. Damit nichts beim Falschen landet, bekommt dieser Spieler nichts mehr, bis ein Name geändert ist. Danach geht es von selbst weiter.`);
+      sendChat(NAME, `<b>${esc(pl.get('_displayname'))}</b>: Dein Name in Roll20 ist nicht eindeutig. Deine Leiste pausiert, bis er geändert ist.`, null, { noarchive: true });
+    }
+    return '';
   };
   const tell = (pid, html) => {
     const pl = onlinePlayer(pid);
-    if (!pl) return false;
-    sendChat(NAME, `/w ${address(pl)} ${html}`, null, { noarchive: true });
+    const to = pl && address(pl);
+    if (!to) return false;
+    sendChat(NAME, `/w ${to} ${html}`, null, { noarchive: true });
     return true;
   };
   // Nachrichten an das Browser-Skript tragen einen Schluessel, den nur dieser Spieler kennt. So kann sie niemand faelschen.
@@ -489,15 +520,20 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     const gm = playerIsGM(pid);
     const who = gm ? 'sl' : playerPage(pid);          // alle auf derselben Seite sehen dieselbe Liste
     if (!lists[who]) lists[who] = overlayList(gm, pid);
-    return { next: mayAdvance(pid, true), gm, color: colorOf(pid), jrev: journalRev(gm), jpin: gm || S().playerPins || undefined, off: !S().on || undefined, round: gm ? S().round : S().roundPub, wounds: S().hurt,
-      time: S().turnTime ? { total: S().turnTime * 1000, at: gm ? S().turnAt : S().turnAtPub } : undefined,
+    const seen = pageState(playerPage(pid));
+    return { next: mayAdvance(pid, true), gm, color: colorOf(pid), jrev: journalRev(gm), jpin: gm || S().playerPins || undefined, off: !S().on || undefined, round: gm ? S().round : seen.r, wounds: S().hurt,
+      time: S().turnTime ? { total: S().turnTime * 1000, at: gm ? S().turnAt : seen.at } : undefined,
       acts: actsFor(pid), ask: asksFor(pid), cal: calFor(gm), you: gm ? '' : roleOf(pid), roll: (!gm && S().call && missing(pid).length > 0) || undefined, list: lists[who] };
   };
   const sendTo = (pid, model, sig) => {
-    if (!onlinePlayer(pid)) return;
+    const pl = onlinePlayer(pid);
+    if (!pl) return;
+    if (!address(pl)) { delete sentSig[pid]; held[pid] = true; return; }           // Pause: danach kommt alles neu
+    if (waiting[pid]) { tell(pid, `INIKEY1:${waiting[pid]}:${sealOf(pid)}:`); delete waiting[pid]; }
     const data = model || overlayData(pid);
     const payload = { ...data, t: Date.now(), time: data.time ? { total: data.time.total, left: timeLeft(data.time.at) } : undefined };
     if (ini(pid, `INILEISTE1:${toHex(JSON.stringify(payload))}:`)) sentSig[pid] = sig || JSON.stringify(data);
+    if (held[pid]) { delete held[pid]; if (readers[pid]) sendBook(pid); }
   };
   const syncOverlay = (known) => {
     const ids = Object.keys(S().clients);
@@ -554,27 +590,26 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     if (!h || h.key !== key) return;
     S().undo.pop();
     if (h.to) { if (h.u) S().acts[h.to] = h.u; else delete S().acts[h.to]; }
-    const list = effectsOf(key).map((f) => (h.names.includes(f.n) && f.l ? { n: f.n, l: f.l + 1 } : f));
-    h.gone.forEach((n) => { if (!list.some((f) => f.n === n)) list.push({ n, l: 1 }); });
-    putEffects(key, list);
+    putEffects(key, undoFx(effectsOf(key), h));
   };
 
   // Naechste sichtbare Figur aus Sicht der Spieler. Besiegte und Rundenzaehler zaehlen nicht.
   const nextUp = (o, pid) => {
-    const pub = publicEntry(o, pid);
+    const page = playerPage(pid);
+    const pub = publicEntry(o, page);
     if (!pub) return null;
-    const page = pid ? playerPage(pid) : '';
     const i = o.indexOf(pub);
     return o.slice(i + 1).concat(o.slice(0, i)).find((e) => !atEnd(e) && isOpen(e, page) && !(S().skip && isDown(tokenOf(e)))) || null;
   };
 
   const announce = (o) => {
-    // Bei verdeckten Gegnern keine Ansage, sonst waere ihr Zug zu bemerken
-    if (!S().on || !S().soon || !o.length || !isOpen(o[0])) return;
-    const tok = tokenOf(nextUp(o));
-    if (!tok) return;
-    controllers(tok).filter((pid) => pid !== 'all' && !playerIsGM(pid) && visibleTo(pid, tok))
-      .forEach((pid) => tell(pid, `<b>${esc(tok.get('name') || 'Deine Figur')}</b> ist als Nächstes dran.`));
+    if (!S().on || !S().soon || !o.length) return;
+    findObjs({ _type: 'player' }).filter((pl) => pl.get('_online') && !playerIsGM(pl.id)).forEach((pl) => {
+      // Bei verdeckten Gegnern oder einer anderen Gruppe keine Ansage, sonst waere der Zug zu bemerken
+      if (!isOpen(o[0], playerPage(pl.id))) return;
+      const tok = tokenOf(nextUp(o, pl.id));
+      if (ownsOpen(pl.id, tok)) tell(pl.id, `<b>${esc(tok.get('name') || 'Deine Figur')}</b> ist als Nächstes dran.`);
+    });
   };
 
   // Fuer das Browser-Skript: ist dieser Spieler jetzt oder als Naechstes dran?
@@ -584,7 +619,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
       return ownsOpen(pid, tokenOf(e));
     };
     if (!S().soon) return '';
-    if (mine(publicEntry(o, pid))) return 'now';
+    if (mine(publicEntry(o, playerPage(pid)))) return 'now';
     return mine(nextUp(o, pid)) ? 'next' : '';
   };
 
@@ -594,12 +629,15 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
       S().turnAtPub = S().turnAt;
       S().pubTurn = o.length ? keyOf(o[0]) : '';
     } else if (!S().turnAtPub) S().turnAtPub = S().turnAt;
+    if (o.length) pagesNow().filter((p) => isOpen(o[0], p)).forEach((p) => { S().pages[p] = { k: keyOf(o[0]), r: pageState(p).r, at: S().turnAt }; });
   };
 
   const oneStep = (from, to, start, fwd) => {
     if (fwd) {
       tickEffects(from);
-      Object.assign(S().undo[S().undo.length - 1], { to, u: usedOf(to) });
+      const done = S().undo[S().undo.length - 1];
+      Object.assign(done, { to, u: usedOf(to) });
+      Object.values(S().pages).filter((p) => p.k === from).forEach((p) => { p.h = { names: done.names, gone: done.gone }; });
       delete S().acts[to];             // zu Beginn des eigenen Zugs ist alles wieder frei
       if (to === start) S().round += 1;
     } else {
@@ -629,7 +667,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     const back1 = goingBack;
     lastKeys = cur;
     goingBack = false;
-    if (!cur.length) { S().round = 1; S().pubTurn = ''; S().acts = {}; return; }
+    if (!cur.length) { S().round = 1; S().pubTurn = ''; S().pages = {}; S().acts = {}; return; }
     if ((prev ? prev[0] !== cur[0] : !S().turnAt) || (S().pubTurn !== cur[0] && isOpen(o[0]))) newTurn(o);
     if (!prev || prev.length !== cur.length || cur.length < 2 || prev.join() === cur.join()) return;
     const fwd = prev.slice(1).concat(prev[0]).join() === cur.join();
@@ -683,7 +721,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     const icons = tokenIcons();
     const out = [];
     const used = (t) => out.some((m) => baseOf(m) === t);
-    effectsOf(tok.id).forEach((f) => {
+    shownEffects(tok.id, pageOf(tok)).forEach((f) => {
       const [std, en] = FX_ICONS[f.n] || [];
       const own = icons.find((x) => x.n === f.n.toLowerCase()) || (en && icons.find((x) => x.n === en));
       let tag = own ? own.t : std;
@@ -700,7 +738,13 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
       const mine = S().marks[id] || { want: '', set: [] };
       const want = marksFor(tok).join();
       if (want === mine.want) return;                 // nur bei Aenderungen schreiben, ein von Hand entferntes Symbol bleibt weg
-      const others = String(tok.get('statusmarkers') || '').split(',').filter((m) => m && !mine.set.includes(baseOf(m)));
+      // Nur genau das wieder wegnehmen, was von hier stammt. Hat jemand die Zahl von Hand geaendert, gehoert das Symbol ihm.
+      const owned = mine.want.split(',').filter((m) => m && mine.set.includes(baseOf(m)));
+      const others = String(tok.get('statusmarkers') || '').split(',').filter((m) => {
+        const at = owned.indexOf(m);
+        if (at >= 0) owned.splice(at, 1);
+        return m && at < 0;
+      });
       const add = want.split(',').filter((m) => m && !others.some((o) => baseOf(o) === baseOf(m)));
       tok.set({ statusmarkers: others.concat(add).join(',') });
       if (want) S().marks[id] = { want, set: add.map(baseOf) };
@@ -716,14 +760,16 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   // Mehrere Zeilen, etwa eine ganze Horde, bleiben eine Nachricht.
   const reportVisible = (rows) => {
     const players = findObjs({ _type: 'player' }).filter((p) => p.get('_online') && !playerIsGM(p.id));
-    const all = rows.filter((x) => !isSecret(x.tok) && players.every((p) => visibleTo(p.id, x.tok)));
+    // offen: die SL hat das Zeigen ausdruecklich gewaehlt, etwa bei einem Gegnerwurf. Verdecktes bleibt trotzdem verdeckt.
+    const secret = (x) => (x.offen ? isHidden(x.tok) : isSecret(x.tok));
+    const all = rows.filter((x) => !secret(x) && players.every((p) => visibleTo(p.id, x.tok)));
     const rest = rows.filter((x) => !all.includes(x));
     const text = (list) => list.map((x) => x.html).join('<br>');
     if (all.length) sendChat(NAME, text(all), null, { noarchive: true });
     if (!rest.length) return;
     whisper(text(rest));
     players.forEach((p) => {
-      const mine = rest.filter((x) => !isSecret(x.tok) && visibleTo(p.id, x.tok));
+      const mine = rest.filter((x) => !secret(x) && visibleTo(p.id, x.tok));
       if (mine.length) tell(p.id, text(mine));
     });
   };
@@ -852,12 +898,13 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     report(tok, `<b>${label(tok)}</b> bekommt bei 0 TP Schaden: ein Fehlschlag (${d.f} von 3).${d.x === 'tot' ? ` <b>${label(tok)}</b>${DEATH.tot}` : ' War es ein kritischer Treffer, zählt er doppelt.'}`);
   };
   const inFight = (id) => readOrder().some((e) => e.id === id);
+  const turnOf = (tok) => pageState(pageOf(tok)).at;      // Beginn des Zugs aus Sicht der Seite dieser Figur
   const deathDue = (tok) => {
     const d = S().ds[tok.id];
     if (!d || d.x) return false;
     if (!inFight(tok.id)) return true;
-    const act = activeToken();
-    return Boolean(act) && act.id === tok.id && d.r !== S().turnAtPub;
+    const act = activeToken(false, pageOf(tok));
+    return Boolean(act) && act.id === tok.id && d.r !== turnOf(tok);
   };
   const askedDeath = {};
   const checkDeaths = () => {
@@ -869,12 +916,12 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
       const max = num(tok.get(`bar${S().hpBar}_max`));
       if (v === null || v > 0 || !(max > 0) || !owners(tok).length) { delete S().ds[id]; return; }
       if (!S().ds[id]) {
-        const act = activeToken();
-        S().ds[id] = { s: 0, f: 0, x: '', r: act && act.id === id ? S().turnAtPub : 0 };   // im laufenden Zug noch kein Wurf
+        const act = activeToken(false, pageOf(tok));
+        S().ds[id] = { s: 0, f: 0, x: '', r: act && act.id === id ? turnOf(tok) : 0 };   // im laufenden Zug noch kein Wurf
         report(tok, `<b>${label(tok)}</b> ist bei 0 TP. ${inFight(id) ? 'Ab dem nächsten eigenen Zug stehen' : 'Jetzt stehen'} Todesrettungswürfe an.`);
       }
       // Wer kein Browser-Skript hat, bekommt den Knopf im Chat
-      const key = `${id}|${inFight(id) ? S().turnAtPub : S().ds[id].s + S().ds[id].f}`;
+      const key = `${id}|${inFight(id) ? turnOf(tok) : S().ds[id].s + S().ds[id].f}`;
       if (!deathDue(tok) || askedDeath[id] === key || isSecret(tok)) return;
       askedDeath[id] = key;
       owners(tok).filter((pid) => !S().clients[pid]).forEach((pid) => tell(pid, `<b>${label(tok)}</b>: [Todesrettungswurf würfeln](!leiste tod ${id} wurf)`));
@@ -889,7 +936,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     if (what === 'wurf') {
       if (d.x || (!gm && !deathDue(tok))) { tell(pid, 'Gerade steht kein Todesrettungswurf an.'); return; }
       const w = randomInteger(20);
-      d.r = S().turnAtPub;
+      d.r = turnOf(tok);
       if (w === 20) {
         changeHp(tok, 1);
         delete S().ds[id];
@@ -930,7 +977,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
       return tok ? pack1(tok, true) : undefined;
     }
     const mine = o.map(tokenOf).filter((t) => ownsOpen(pid, t));
-    const act = tokenOf(publicEntry(o, pid));
+    const act = tokenOf(publicEntry(o, playerPage(pid)));
     const tok = mine.find((t) => act && t.id === act.id) || mine[0];
     return tok ? pack1(tok, Boolean(act) && act.id === tok.id) : undefined;
   };
@@ -940,7 +987,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     const gm = playerIsGM(pid);
     const mine = (tok) => {
       if (!gm) return ownsOpen(pid, tok);
-      return !owners(tok).some((x) => onlinePlayer(x)) || isSecret(tok);
+      return !owners(tok).some((x) => onlinePlayer(x) && !paused[x]) || isSecret(tok);
     };
     const out = [];
     conc.forEach((c) => {
@@ -1086,12 +1133,15 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     religion: 'Religion', sleight_of_hand: 'Fingerfertigkeit', stealth: 'Heimlichkeit', survival: 'Überlebenskunst' };
   const plain = (t, n) => String(t === undefined || t === null ? '' : t).replace(/<br\s*\/?>|<\/(?:p|div|li)>/gi, '\n').replace(/<[^>]*>/g, '')
     .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim().slice(0, n);
-  const modOf = (score) => Math.floor((score - 10) / 2);
+  // null heisst ueberall: steht nicht lesbar im Bogen. Lieber keinen Wert zeigen als einen erfundenen.
+  const modOf = (score) => (score === null ? null : Math.floor((score - 10) / 2));
+  const plusOf = (...x) => (x.includes(null) ? null : x.reduce((a, b) => a + b, 0));
   const whole = (v) => (/^\s*[+-]?\d+\s*$/.test(String(v)) ? Number(v) : null);
   // Uebungsbonus nach Herausforderungsgrad: bis 4 +2, danach alle vier Stufen eins mehr
   const profOf = (cr) => {
     const m = /^(\d+)(?:\/(\d+))?/.exec(String(cr).trim());
-    const n = m ? Number(m[1]) / Number(m[2] || 1) : 0;
+    if (!m || m[2] === '0') return null;
+    const n = Number(m[1]) / Number(m[2] || 1);
     return 2 + Math.max(0, Math.floor((Math.ceil(n) - 1) / 4));
   };
 
@@ -1100,9 +1150,9 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     const text = (n, max = 300) => plain(get(n), max);
     const ab = AB.map((a) => {
       const score = whole(get(SAVES[a][0]));
-      const mod = score === null ? 0 : modOf(score);
+      const mod = modOf(score);
       const save = whole(get(`npc_${a}_save`));
-      return [score === null ? 10 : score, mod, save === null ? mod : save];
+      return [score, mod, save === null ? mod : save];
     });
     const rows = (section) => {
       const found = new Map();
@@ -1113,18 +1163,26 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
       const order = String(get(`_reporder_repeating_${section}`) || '').split(',').filter(Boolean).map((x) => x.toLowerCase());
       const at = (id) => { const i = order.indexOf(id.toLowerCase()); return i < 0 ? 999 : i; };
       return [...found].sort((a, b) => at(a[0]) - at(b[0])).map(([, r]) => {
-        const hit = /^(on|1)$/i.test(String(r.attack_flag || '')) ? whole(r.attack_tohit) : null;
+        const attack = /^(on|1)$/i.test(String(r.attack_flag || ''));
+        const hit = attack ? whole(r.attack_tohit) : null;
         const dmg = hit === null && !r.attack_damage ? [] : [[r.attack_damage, r.attack_damagetype], [r.attack_damage2, r.attack_damagetype2]]
           .filter((x) => x[0] && x[0] !== '0').map((x) => ({ d: plain(x[0], 40), t: plain(x[1], 40) }));
-        return { n: plain(r.name, 100), x: plain(r.description, 3000), hit: hit === null ? undefined : hit, dmg: dmg.length ? dmg : undefined, r: hit === null ? undefined : plain(r.attack_range, 60) || undefined };
+        return { n: plain(r.name, 100), x: plain(r.description, 3000), hit: hit === null ? undefined : hit, hq: (attack && hit === null) || undefined, dmg: dmg.length ? dmg : undefined, r: hit === null ? undefined : plain(r.attack_range, 60) || undefined };
       }).filter((r) => r.n || r.x);
     };
+    // Zauber stehen nach Grad sortiert oder bei NSC in einer eigenen Liste ohne Grad
     const spells = new Map();
     vals.forEach((v, k) => {
-      const m = /^repeating_spell-(cantrip|[1-9])_.+_spellname$/.exec(k);
-      if (m && v) spells.set(m[1], (spells.get(m[1]) || []).concat(plain(v, 60)));
+      const m = /^repeating_spell-(cantrip|[1-9]|npc)_.+_spellname$/.exec(k);
+      const name = plain(v, 60);
+      if (m && name) spells.set(m[1], (spells.get(m[1]) || []).concat(name));
     });
-    const magic = [...spells].sort((a, b) => (a[0] === 'cantrip' ? 0 : a[0]) - (b[0] === 'cantrip' ? 0 : b[0])).map(([g, l]) => ({ n: g === 'cantrip' ? 'Zaubertricks' : `Grad ${g}`, x: l.sort().join(', ') }));
+    const graded = [...spells].filter(([g]) => g !== 'npc').flatMap(([, l]) => l);
+    const more = [...new Set(spells.get('npc') || [])].filter((n) => !graded.includes(n));
+    spells.delete('npc');
+    if (more.length) spells.set('npc', more);
+    const grade = (g) => (g === 'cantrip' ? 0 : g === 'npc' ? 10 : Number(g));
+    const magic = [...spells].sort((a, b) => grade(a[0]) - grade(b[0])).map(([g, l]) => ({ n: g === 'cantrip' ? 'Zaubertricks' : g === 'npc' ? 'Weitere Zauber' : `Grad ${g}`, x: l.sort().join(', ') }));
     return { v: '2014', ty: text('npc_type'), ac: text('npc_ac', 20), acx: text('npc_actype', 60), hp: text('hp_max', 20), hpf: text('npc_hpformula', 40), sp: text('npc_speed'), ab,
       sk: Object.keys(SKILLS).map((k) => [SKILLS[k], whole(get(`npc_${k}`))]).filter((x) => x[1] !== null),
       vu: text('npc_vulnerabilities'), re: text('npc_resistances'), im: text('npc_immunities'), ci: text('npc_condition_immunities'), se: text('npc_senses'), la: text('npc_languages'), cr: text('npc_challenge', 20),
@@ -1145,9 +1203,10 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     const npc = store.npc || {};
     const about = (store.about || {}).characteristics || {};
     const pb = profOf(npc.challengeRating);
+    const skilled = (f) => (!f ? 0 : pb === null ? null : Math.floor(pb * f));
     const factor = (l) => ({ Proficient: 1, Expertise: 2, Double: 2, Half: 0.5 }[l] || 0);
     const full = (a) => SAVES[a][0].replace(/^./, (c) => c.toUpperCase());
-    const scores = AB.map((a) => { const v = total(of('Ability Score').filter((e) => e.ability === full(a))); return v === null ? 10 : v; });
+    const scores = AB.map((a) => total(of('Ability Score').filter((e) => e.ability === full(a))));
     const modBy = (name) => { const i = AB.findIndex((a) => full(a) === name); return i < 0 ? null : modOf(scores[i]); };
     const prof = (cat, name) => Math.max(0, ...of('Proficiency').filter((e) => e.category === cat && String(e.proficiency).toLowerCase() === name.toLowerCase()).map((e) => factor(e.proficiencyLevel)));
     const SKILL_AB = { acrobatics: 'dex', animal_handling: 'wis', arcana: 'int', athletics: 'str', deception: 'cha', history: 'int', insight: 'wis', intimidation: 'cha', investigation: 'int', medicine: 'wis', nature: 'int',
@@ -1159,35 +1218,52 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     };
     const attacks = await Promise.all(of('Attack').map(async (e) => {
       const a = e.attack || {};
-      const usual = modBy(a.abilityBonus) !== null ? modBy(a.abilityBonus) : a.type === 'Ranged' ? modBy('Dexterity') : a.type === 'Melee' ? modBy('Strength') : 0;
+      // Welches Attribut ein Zauberangriff nutzt, steht nicht dabei. Dann bleibt der Bonus offen, statt 0 anzunehmen.
+      const usual = AB.some((x) => full(x) === a.abilityBonus) ? modBy(a.abilityBonus) : a.type === 'Ranged' ? modBy('Dexterity') : a.type === 'Melee' ? modBy('Strength') : null;
       // Der Bogen kennt den fertigen Wert. Nur wenn er ihn nicht nennt, wird gerechnet.
       const known = e.shortID ? whole(await readSheet(id, `repeating_attack_${e.shortID}_atkbonus`)) : null;
       const save = e.save && (e.save.saveAbility || Number(e.save.saveFlat));
-      const hit = /Save/.test(a.type || '') || e.autoHit ? null : known !== null ? known : usual + Math.floor(pb * factor(a.proficiencyLevel)) + (Number(a.bonus) || 0);
+      const noRoll = /Save/.test(a.type || '') || e.autoHit;
+      const hit = noRoll ? null : known !== null ? known : plusOf(usual, skilled(factor(a.proficiencyLevel)), Number(a.bonus) || 0);
       const dmg = of('Damage').filter((d) => d.parentID === e._id).map((d) => {
-        const plus = (Number(d._bonus) || 0) + (d.ability === 'auto' ? usual : modBy(d.ability) || 0);
+        const plus = plusOf(Number(d._bonus) || 0, d.ability === 'auto' ? usual : AB.some((x) => full(x) === d.ability) ? modBy(d.ability) : 0);
         const dice = Number(d._diceCount) && d.diceSize ? `${Number(d._diceCount)}${plain(d.diceSize, 5)}` : '';
+        if (plus === null) return { d: `${dice || ''}+?`, t: plain(d.damageType, 40) };
         return { d: dice ? `${dice}${plus ? (plus > 0 ? `+${plus}` : plus) : ''}` : String(plus), t: plain(d.damageType, 40) };
       }).filter((d) => d.d !== '0');
       const dc = save && Number(e.save.saveFlat) ? ` ${plain(e.save.saveAbility, 20)}, SG ${Number(e.save.saveFlat)}.` : '';
-      return { k: e.actionType || 'Action', p: Number(e.arrayPosition) || 0, n: plain(e.name, 100), hit: hit === null ? undefined : hit, dmg: dmg.length ? dmg : undefined, r: plain(e.range || e._reachText, 60) || undefined,
+      return { k: e.actionType || 'Action', p: Number(e.arrayPosition) || 0, n: plain(e.name, 100), hit: hit === null ? undefined : hit, hq: (!noRoll && hit === null) || undefined, dmg: dmg.length ? dmg : undefined, r: plain(e.range || e._reachText, 60) || undefined,
         x: [dc && `Rettungswurf:${dc}`, plain(e.description, 3000), save && plain(e.save.onFail, 1000), save && plain(e.save.onSucceed, 1000)].filter(Boolean).join('\n') };
     }));
     const acts = attacks.concat(of('Action').map((e) => ({ k: e.actionType || 'Action', p: Number(e.arrayPosition) || 0, n: plain(e.name, 100), x: plain(e.description, 3000) })));
-    const kind = (...k) => acts.filter((e) => k.includes(e.k)).sort((a, b) => a.p - b.p).map(({ n, x, hit, dmg, r }) => ({ n, x, hit, dmg, r }));
+    const kind = (...k) => acts.filter((e) => k.includes(e.k)).sort((a, b) => a.p - b.p).map(({ n, x, hit, hq, dmg, r }) => ({ n, x, hit, hq, dmg, r }));
     const shownAc = whole(await readSheet(id, 'ac'));
     const ac = shownAc !== null ? shownAc : total(of('Armor Class'));
     const hp = total(of('Hit Points').filter((e) => e.hitpointType === 'Maximum'));
     return { v: '2024', ty: [about.size, (store.character || {}).creatureType, about.alignment].filter(Boolean).map((x) => plain(x, 80)).join(', '), ac: ac === null ? '' : String(ac), acx: plain(npc.acNotes, 60),
-      hp: hp === null ? '' : String(hp), hpf: plain(npc.rollHP, 40), sp: lengths('Speed'), ab: AB.map((a, i) => [scores[i], modOf(scores[i]), modOf(scores[i]) + Math.floor(pb * prof('Saving Throw', full(a)))]),
-      sk: Object.keys(SKILLS).map((k) => [SKILLS[k], prof('Skill', k.replace(/_/g, ' ')), modOf(scores[AB.indexOf(SKILL_AB[k])])]).filter((x) => x[1]).map((x) => [x[0], x[2] + Math.floor(pb * x[1])]),
+      hp: hp === null ? '' : String(hp), hpf: plain(npc.rollHP, 40), sp: lengths('Speed'), ab: AB.map((a, i) => [scores[i], modOf(scores[i]), plusOf(modOf(scores[i]), skilled(prof('Saving Throw', full(a))))]),
+      sk: Object.keys(SKILLS).map((k) => [SKILLS[k], prof('Skill', k.replace(/_/g, ' ')), modOf(scores[AB.indexOf(SKILL_AB[k])])]).filter((x) => x[1]).map((x) => [x[0], plusOf(x[2], skilled(x[1]))]),
       vu: defense('Vulnerability', 'damage'), re: defense('Resistance', 'damage'), im: defense('Immunity', 'damage'), ci: defense('Immunity', 'condition'), se: lengths('Sense'), la: of('Language').map((e) => plain(e.name, 40)).join(', '), cr: plain(npc.challengeRating, 20),
       sec: [['Merkmale', of('Features').map((e) => ({ n: plain(e.name, 100), x: plain(e.description, 3000) })).filter((e) => e.n)], ['Aktionen', kind('Action', 'Free Action')], ['Bonusaktionen', kind('Bonus Action')],
         ['Reaktionen', kind('Reaction')], ['Legendäre Aktionen', kind('Legendary')], ['Mythische Aktionen', kind('Mythic')]] };
   };
 
+  const FOE_MS = 15000;
   const foeSheets = {};          // Bogen -> { at, data }, damit Wuerfe nicht jedes Mal neu lesen
-  const loadFoe = async (id) => {
+  const foeJobs = {};            // laufende Abfragen, damit niemand denselben Bogen doppelt liest
+  const foeQueue = { on: 0, wait: [] };
+  // Hoechstens vier Boegen gleichzeitig, sonst stockt bei grossen Kaempfen die ganze Mod
+  const inTurn = async (job) => {
+    if (foeQueue.on >= 4) await new Promise((go) => { foeQueue.wait.push(go); });
+    foeQueue.on += 1;
+    try { return await job(); } finally {
+      foeQueue.on -= 1;
+      const next1 = foeQueue.wait.shift();
+      if (next1) next1();
+    }
+  };
+  const checksum = (t) => { let h = 5381; for (let i = 0; i < t.length; i += 1) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0; return h.toString(36); };
+  const readFoe = async (id) => {
     const chr = getObj('character', id);
     if (!chr) return null;
     const vals = new Map();
@@ -1197,33 +1273,56 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     });
     let store = vals.get('store');
     if (typeof store === 'string') { try { store = JSON.parse(store); } catch (e) { store = null; } }
-    const data = store && store.integrants ? await sheet2024(id, store) : sheet2014(vals);
+    // Gibt es "store", ist es ein Bogen von 2024. Ist er nicht lesbar, waere jeder Wert aus dem alten Bogen geraten.
+    if (vals.get('store') && !(store && store.integrants)) return null;
+    const data = store ? await sheet2024(id, store) : sheet2014(vals);
     data.sec = data.sec.map(([t, l]) => ({ t, a: l.slice(0, 40) })).filter((x) => x.a.length);
-    Object.assign(data, { i: id, n: plain(chr.get('name'), 80) });
-    foeSheets[id] = { at: Date.now(), data };
-    return data;
+    if (!data.sec.length && !data.sk.length && !data.ac && !data.hp && data.ab.every((x) => x.every((v) => v === null))) return null;
+    data.rev = checksum(JSON.stringify(data));
+    return Object.assign(data, { i: id, n: plain(chr.get('name'), 80) });
   };
+  const loadFoe = (id) => {
+    if (!foeJobs[id]) {
+      foeJobs[id] = inTurn(async () => {
+        const at = Date.now();   // Aenderungen waehrend des Lesens machen das Ergebnis alt
+        const data = await readFoe(id);
+        if (data) foeSheets[id] = { at: (foeSheets[id] || {}).dirty >= at ? 0 : at, data };
+        else delete foeSheets[id];
+        return data;
+      }).finally(() => delete foeJobs[id]);
+    }
+    return foeJobs[id];
+  };
+  const foeNow = (id) => (foeSheets[id] && Date.now() - foeSheets[id].at < FOE_MS ? Promise.resolve(foeSheets[id].data) : loadFoe(id));
+  const staleFoe = (id) => { if (foeSheets[id] || foeJobs[id]) foeSheets[id] = Object.assign(foeSheets[id] || { data: null }, { at: 0, dirty: Date.now() }); };
+  // Vor jedem Senden noch einmal pruefen: Waehrend des Lesens kann sich die Rolle geaendert haben
+  const giveFoe = (pid, foe) => { if (playerIsGM(pid)) sendJournal(pid, { foe }); };
   const sendFoes = (pid, ids, fresh) => {
     [...new Set(ids)].slice(0, 20).forEach((id) => {
-      const have = foeSheets[id];
-      const ready = have && !fresh && Date.now() - have.at < 60000 ? Promise.resolve(have.data) : loadFoe(id);
-      ready.then((data) => sendJournal(pid, { foe: data || { i: id, none: 1 } })).catch((e) => { fail('Gegnerbogen', e); sendJournal(pid, { foe: { i: id, none: 1 } }); });
+      (fresh ? loadFoe(id) : foeNow(id)).then((data) => giveFoe(pid, data || { i: id, none: 1 })).catch((e) => { fail('Gegnerbogen', e); giveFoe(pid, { i: id, none: 1 }); });
     });
   };
   // Wurf aus dem Wertekasten. what: a0-a5 Probe, s0-s5 Rettungswurf, f<Nr> Fertigkeit, x<Abschnitt>.<Nr> Angriff
-  const rollFoe = async (tokId, what, open) => {
-    const tok = getObj('graphic', tokId);
-    const id = tok && tok.get('represents');
+  // rev ist die Fassung des Bogens, auf der geklickt wurde. Hat er sich geaendert, koennte die Nummer einen anderen Angriff meinen.
+  const rollFoe = async (pid, tokId, what, rev, open) => {
+    const id = (getObj('graphic', tokId) || { get: () => '' }).get('represents');
     if (!id) return;
-    const data = (foeSheets[id] || {}).data || await loadFoe(id);
+    const data = await foeNow(id);
+    const tok = getObj('graphic', tokId);
+    if (!playerIsGM(pid) || !tok || tok.get('represents') !== id) return;
+    if (!data || data.rev !== rev) {
+      giveFoe(pid, data || { i: id, none: 1 });
+      tell(pid, !rev || rev === 'offen' ? 'Für Gegnerwürfe bitte auch das Browser-Skript aktualisieren.' : `Der Bogen von <b>${label(tok)}</b> hat sich geändert und wurde neu geladen. Bitte noch einmal würfeln.`);
+      return;
+    }
     const m = /^([asfx])(\d{1,2})(?:\.(\d{1,2}))?$/.exec(what);
-    if (!data || !m) return;
+    if (!m) return;
     const [, k, nr, sub] = m;
     const n = Number(nr);
     const row = k === 'x' ? ((data.sec[n] || {}).a || [])[Number(sub)] : null;
     const bonus = k === 'a' ? (data.ab[n] || [])[1] : k === 's' ? (data.ab[n] || [])[2] : k === 'f' ? (data.sk[n] || [])[1] : row && row.hit;
-    if (k !== 'x' && bonus === undefined) return;
-    if (k === 'x' && !row) return;
+    if (k !== 'x' && (bonus === undefined || bonus === null)) return;
+    if (k === 'x' && (!row || row.hq)) return;
     const name = k === 'x' ? row.n : k === 'f' ? data.sk[n][0] : `${k === 'a' ? 'Probe' : 'Rettungswurf'} ${SAVES[AB[n]][1]}`;
     const out = [];
     let crit = false;
@@ -1231,7 +1330,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
       const two = [randomInteger(20), randomInteger(20)];
       crit = k === 'x' && two[0] === 20;
       const sum = (d) => `${d} ${bonus < 0 ? '-' : '+'} ${Math.abs(bonus)} = <b>${d + bonus}</b>`;
-      out.push(`${k === 'x' ? 'Trifft: ' : ''}${sum(two[0])}${crit ? ' <b>Kritisch!</b>' : ''} <em>(zweiter W20: ${two[1] + bonus})</em>`);
+      out.push(`${k === 'x' ? 'Angriff: ' : ''}${sum(two[0])}${crit ? ' <b>Kritisch!</b>' : ''} <em>(zweiter W20: ${two[1] + bonus})</em>`);
     }
     ((row && row.dmg) || []).forEach((d) => {
       // Bei einem kritischen Treffer werden die Wuerfel verdoppelt, feste Zuschlaege nicht
@@ -1239,11 +1338,11 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
       out.push(hit ? `Schaden: <b>${hit.sum}</b> ${esc(d.t)} <em>(${hit.text})</em>` : `Schaden: ${esc(d.d)} ${esc(d.t)}`);
     });
     if (!out.length) return;
-    // Offen nur, wenn die Spieler das Token sehen, und ohne Namen, den sie nicht kennen
+    // Offen bekommen es nur Spieler, die das Token sehen, und ohne Namen, den sie nicht kennen
     const show = open && !isHidden(tok);
     const who = show && !tok.get('showplayers_name') ? 'Gegner' : label(tok);
     const html = `<b>${who}: ${esc(name)}</b><br>${out.join('<br>')}`;
-    if (show) sendChat(NAME, html, null, { noarchive: true });
+    if (show) reportVisible([{ tok, html, offen: true }]);
     else whisper(html);
   };
 
@@ -1410,10 +1509,21 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     failed[name] = { text, at: Date.now() };
     log(`${NAME} (${name}): ${text}`);
   };
-  // Die Runde der Spieler springt erst um, wenn eine sichtbare Figur dran ist. Sonst verriete sie einen verdeckten Zug.
+  // Runde, Uhr und Markierung einer Seite aendern sich erst, wenn dort eine sichtbare Figur dran ist.
+  // Hier landet auch, wer waehrend seines Zugs aufgedeckt wird, und jede neu geoeffnete Seite.
   const showRound = () => {
     const o = readOrder();
     if (!o.length || isOpen(o[0])) S().roundPub = S().round;
+    const now = pagesNow();
+    Object.keys(S().pages).filter((p) => !now.includes(p)).forEach((p) => delete S().pages[p]);
+    now.forEach((page) => {
+      const p = S().pages[page] || (S().pages[page] = { k: S().pubTurn, r: S().roundPub, at: S().turnAtPub || S().turnAt });
+      if (!o.length) { S().pages[page] = { k: '', r: S().round, at: p.at }; return; }
+      if (!isOpen(o[0], page)) return;
+      if (p.k !== keyOf(o[0])) Object.assign(p, { k: keyOf(o[0]), at: S().turnAt });
+      p.r = S().round;
+      delete p.h;
+    });
   };
   const STEPS = [['Runde', trackRound], ['Runde der Spieler', showRound], ['Konzentration', checkConcentration], ['Todesrettung', checkDeaths], ['Verstärkung', bringReinforcements], ['Zustände am Token', syncMarks], ['Kamera', moveCamera],
     ['Marker', () => updateRing()], ['Browser', () => syncOverlay()], ['Fehlendes Skript', () => remindScript()]];
@@ -1548,7 +1658,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   const mayAdvance = (pid, publicOnly = false) => {
     if (playerIsGM(pid)) return true;
     const o = readOrder();
-    return mayControl(pid, tokenOf(publicOnly ? publicEntry(o, pid) : o[0]));
+    return mayControl(pid, tokenOf(publicOnly ? publicEntry(o, playerPage(pid)) : o[0]));
   };
 
   // Hauptmenue: nur, was man im Kampf braucht. Alles andere liegt in den Untermenues.
@@ -1656,6 +1766,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     const l = lockInfo(e);
     return { i: numberFor(pid, e), k: e.k, d: e.d, t: e.t, u: e.u, a: e.a, b: e.b, m: e.m, h: e.h, x: e.x, q: e.q, gm: e.gm, s: playerIsGM(pid) ? e.s : undefined, pin: Boolean(e.pin), own: e.p === pid || playerIsGM(pid), lock: l && l.pid !== pid ? l.n : undefined };
   };
+  const sendBook = (pid) => sendJournal(pid, { all: 1, set: J().list.filter((e) => mayRead(pid, e.k)).map((e) => forClient(e, pid)), loot: lootFor(pid) });
   const shareEntry = (e, gone) => Object.keys(readers).forEach((pid) => {
     if (!onlinePlayer(pid) || !S().clients[pid]) { delete readers[pid]; return; }
     if (mayRead(pid, e.k)) sendJournal(pid, gone ? { del: numberFor(pid, e) } : { set: [forClient(e, pid)] });
@@ -1825,7 +1936,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
       if (Date.now() - (loadedAt[pid] || 0) < 2000) return;      // das ganze Journal ist gross, nicht im Sekundentakt schicken
       loadedAt[pid] = Date.now();
       readers[pid] = true;
-      sendJournal(pid, { all: 1, set: J().list.filter((e) => mayRead(pid, e.k)).map((e) => forClient(e, pid)), loot: lootFor(pid) });
+      sendBook(pid);
       return;
     }
     const e = entryOf(pid, Number(args[0]));
@@ -2172,7 +2283,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     if (cmd === 'verbinden') {
       const known = S().clients[msg.playerid];
       S().clients[msg.playerid] = true;
-      if (/^\w{8,40}$/.test(b)) tell(msg.playerid, `INIKEY1:${b}:${sealOf(msg.playerid)}:`);
+      if (/^\w{8,40}$/.test(b) && !tell(msg.playerid, `INIKEY1:${b}:${sealOf(msg.playerid)}:`)) waiting[msg.playerid] = b;
       if (!known || a !== 'still') {
         sendTo(msg.playerid);
         syncOverlay(msg.playerid);
@@ -2238,6 +2349,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
         S().acts = {};
         S().round = 1;
         S().roundPub = 1;
+        S().pages = {};
         S().undo = [];
         S().call = false;
         S().pubTurn = '';
@@ -2251,7 +2363,10 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
       case 'runde': {
         const m = /^([+-]?)(\d{1,4})$/.exec(a);
         if (!m) { whisper('So geht es: <b>!leiste runde 3</b>, <b>+1</b> oder <b>-1</b>.'); return; }
-        S().round = Math.max(1, m[1] ? S().round + Number(m[1] + m[2]) : Number(m[2]));
+        const was = S().round;
+        S().round = Math.max(1, m[1] ? was + Number(m[1] + m[2]) : Number(m[2]));
+        // Die Spieler sehen denselben Sprung. Ein verdeckter Zug am Rundenanfang bleibt dabei verdeckt.
+        Object.values(S().pages).forEach((p) => { p.r = Math.max(1, p.r + S().round - was); });
         break;
       }
       case 'zustand': {
@@ -2263,6 +2378,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
         break;
       }
       case 'zustandweg': {
+        Object.values(S().pages).forEach((p) => delete p.h);
         if (a === 'alle') { S().effects = {}; break; }
         const name = msg.content.trim().split(/\s+/).slice(3).join(' ');
         a.split(',').forEach((k) => putEffects(k, effectsOf(k).filter((f) => f.n !== name)));
@@ -2392,7 +2508,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
         if (chr) tell(msg.playerid, `[${esc(chr.get('name'))}](http://journal.roll20.net/character/${chr.id})`);
         return;
       }
-      case 'npcwurf': rollFoe(a, b, msg.content.trim().endsWith(' offen')).catch((e) => fail('Gegnerwurf', e)); return;
+      case 'npcwurf': rollFoe(msg.playerid, a, b, msg.content.trim().split(/\s+/)[4], msg.content.trim().endsWith(' offen')).catch((e) => fail('Gegnerwurf', e)); return;
       case 'kamera': S().camera = !S().camera; break;
       case 'an': S().on = true; break;
       case 'aus': S().on = false; break;
@@ -2460,14 +2576,17 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     });
     on('change:campaign:turnorder', safeDraw);
     ['add:attribute', 'change:attribute:current'].forEach((x) => on(x, (at) => { if (at.get('name') === 'npc') delete sheets[at.get('_characterid')]; }));
+    // Nach jeder Aenderung am Bogen liest der naechste Wurf neu
+    ['add:attribute', 'change:attribute', 'destroy:attribute'].forEach((x) => on(x, (at) => staleFoe(at.get('_characterid'))));
+    ['change:character', 'destroy:character'].forEach((x) => on(x, (chr) => staleFoe(chr.id)));
     ['change:player:_displayname', 'change:character:name', 'change:character:controlledby', 'add:character'].forEach((x) => on(x, () => { chars.at = 0; }));
     on('change:player:_online', (pl) => {
-      if (!pl.get('_online')) { delete S().clients[pl.id]; delete parts[pl.id]; delete sentSig[pl.id]; }
+      if (!pl.get('_online')) { delete S().clients[pl.id]; delete parts[pl.id]; delete sentSig[pl.id]; delete waiting[pl.id]; }
     });
     setInterval(safeDraw, CFG.pollMs);   // faengt auch Aenderungen durch andere Mods ab
     safeDraw();
-    log(`${NAME} 8.0 bereit. Menue im Chat: !leiste`);
-    whisper('<b>Interface Update 8.0 läuft.</b> Menü: <b>!leiste</b>');
+    log(`${NAME} 8.1 bereit. Menue im Chat: !leiste`);
+    whisper('<b>Interface Update 8.1 läuft.</b> Menü: <b>!leiste</b>');
   });
 
   return { redraw: safeDraw, next };

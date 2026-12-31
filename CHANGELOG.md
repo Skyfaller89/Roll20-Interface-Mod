@@ -4,6 +4,17 @@ Mod und Browser-Skript zählen getrennt. Bis 4.x hieß das Projekt „IniLeiste�
 
 ## Noch nicht freigegeben
 
+### Mod 8.1 · Browser-Skript 9.1 (gleicher Zweig)
+
+Aus der Gegenprüfung von ChatGPT. Beide Teile zusammen aktualisieren.
+
+- **Getrennte Gruppen:** Runde, Uhr, Ansagen, Marker und Kamera richten sich je Seite nach den Zügen, die man dort sieht. Offene Gegnerwürfe gehen nur an Spieler auf der Seite.
+- **Verdeckte Züge:** Auch ablaufende Zustände verraten sie nicht mehr.
+- **Gleiche Namen:** Heißen zwei Spieler gleich, pausiert ihre Leiste, bis ein Name geändert ist.
+- **Gegnerbögen:** Fehlende Werte erscheinen als Strich und lassen sich nicht würfeln. Nach einer Änderung am Bogen wird erst neu geladen. Gewürfelt wird für die Figur am Zug oder die angeklickte. Mehr als 20 Bögen und die Zauberliste der NSC werden gelesen.
+- **Statussymbole:** Von Hand geänderte Symbole bleiben stehen.
+- **Tests:** 12 neue Prüfungen je Tischart, neue Oberflächentests.
+
 ### Mod 8.0 · Browser-Skript 9.0 (gleicher Zweig)
 
 - **Gegnerbögen für die SL:** Sobald NSC in der Zugreihenfolge stehen, öffnet sich ein kompaktes Fenster mit ihren Wertekästen, nach dem Vorbild von D&D Beyond. Gleiche NSC teilen sich einen Bogen, die TP bleiben je Figur getrennt.

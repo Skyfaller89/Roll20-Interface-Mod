@@ -9,7 +9,7 @@ H = '''<body style="margin:0;background:#6f7a58;height:900px"><div id="rightside
 <script>window.sent=[];document.querySelector('#textchat-input button').onclick=()=>sent.push(document.querySelector('textarea').value)</script></body>'''
 SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><rect width="9" height="9" fill="#8a5"/><circle cx="4.5" cy="4" r="2" fill="#352"/></svg>'
 ADD = 't=>{const d=document.createElement("div");d.className="message whisper";d.textContent=sign(t);document.querySelector("#textchat .content").append(d)}'
-OGER = dict(i='-cOger', n='Oger', v='2014', ty='Großer Riese, chaotisch böse', ac='11', acx='Fellrüstung', hp='59', hpf='7W10+21', sp='40 ft.', ab=[[19, 4, 4], [8, -1, -1], [16, 3, 3], [5, -3, -3], [7, -2, 1], [7, -2, -2]], sk=[['Wahrnehmung', 2]],
+OGER = dict(rev='r1', i='-cOger', n='Oger', v='2014', ty='Großer Riese, chaotisch böse', ac='11', acx='Fellrüstung', hp='59', hpf='7W10+21', sp='40 ft.', ab=[[19, 4, 4], [8, -1, -1], [16, 3, 3], [5, -3, -3], [7, -2, 1], [7, -2, -2]], sk=[['Wahrnehmung', 2]],
     vu='', re='', im='', ci='', se='Dunkelsicht 60 ft.', la='Gemeinsprache, Riesisch', cr='2', sec=[dict(t='Aktionen', a=[dict(n='Große Keule', hit=6, dmg=[dict(d='2d8+4', t='Wucht')], r='5 ft.', x='Ein Ziel.'), dict(n='Brüllen', x='<img src=x onerror=alert(1)> laut')])])
 WOLF = dict(OGER, i='-cWolf', n='Winterwolf', ty='Große Monstrosität', ac='13', acx='', im='Kälte', sk=[['Heimlichkeit', 3], ['Wahrnehmung', 5]], sec=[dict(t='Merkmale', a=[dict(n='Rudeltaktik', x='Vorteil auf Angriffe, wenn ein Verbündeter neben dem Ziel steht.')])] + OGER['sec'])
 with sync_playwright() as p:
@@ -38,7 +38,7 @@ with sync_playwright() as p:
     t = W.inner_text(); assert all(x in t for x in ('RK 11', 'Fellrüstung', 'Große Keule', 'Dunkelsicht', '59/59 TP', '40/59 TP', 'verdeckt', '<img src=x')), t; assert 'Haku' not in t and W.locator('.body img').count() == 0
     # Wuerfeln: verdeckt, dann offen
     o = pg.locator('.foe1').first; o.get_by_role('button', name='Große Keule würfeln').click(); o.get_by_role('button', name='Probe STÄ').click(); o.get_by_role('button', name='Rettungswurf WEI').click(); o.get_by_role('button', name='Wahrnehmung würfeln').click()
-    assert sent() == ['!leiste npcwurf -o1 x0.0', '!leiste npcwurf -o1 a0', '!leiste npcwurf -o1 s4', '!leiste npcwurf -o1 f0']; B('Würfe offen zeigen').click(); o.get_by_role('button', name='Große Keule würfeln').click(); assert sent() == ['!leiste npcwurf -o1 x0.0 offen']; B('Würfe offen zeigen').click()
+    assert sent() == ['!leiste npcwurf -o1 %s r1' % x for x in ('x0.0', 'a0', 's4', 'f0')]; B('Würfe offen zeigen').click(); o.get_by_role('button', name='Große Keule würfeln').click(); assert sent() == ['!leiste npcwurf -o1 x0.0 r1 offen']; B('Würfe offen zeigen').click()
     # TP: Eingabe bleibt beim Aktualisieren stehen
     n = W.get_by_label('TP-Änderung für Oger 2'); n.fill('7'); go([haku, oger(), wolf, nix], 'haku'); assert n.input_value() == '7'; B('Schaden für Oger 2').click(); assert sent() == ['!leiste schaden -o2 7'] and n.input_value() == ''
     n.fill('5'); B('Heilung für Oger 2').click(); n.fill('x'); B('Schaden für Oger 2').click(); assert sent() == ['!leiste heilen -o2 5']; n.fill(''); go([haku, oger('0/59'), wolf, nix], 'haku'); assert W.locator('.life.dead').count() == 1
@@ -54,8 +54,23 @@ with sync_playwright() as p:
     # Ganzer Bogen: direkt, sonst Link im Chat
     pg.evaluate('window.Campaign={characters:{get:i=>({view:{showDialog(){window.OPEN=i}}})}};0'); W.get_by_role('button', name='Ganzen Bogen öffnen').first.click(); assert pg.evaluate('OPEN') == '-cOger' and sent() == []; pg.evaluate('delete window.Campaign;0'); W.get_by_role('button', name='Ganzen Bogen öffnen').first.click(); assert sent() == ['!leiste bogenlink -cOger']
     # Kampfende, neuer Kampf oeffnet wieder; Spieler sehen nichts; abschaltbar
-    B('Gegnerbögen ausblenden').click(); go([haku], 'haku'); assert not tab.is_visible(); go([haku, wolf], 'haku'); assert W.is_visible(); assert sent() == [], 'schon bekannt'
-    go([haku, ('wolf', 'foe', '9', 0, None)], 'haku', gm=False); assert not W.is_visible() and not tab.is_visible() and sent() == []; go([haku, wolf], 'haku'); assert W.is_visible()
+    B('Gegnerbögen ausblenden').click(); go([haku], 'haku'); assert not tab.is_visible(); go([haku, wolf], 'haku'); assert W.is_visible(); assert sent() == ['!leiste bogen -cWolf'], 'neuer Kampf liest neu'; J(dict(foe=WOLF))
+    go([haku, ('wolf', 'foe', '9', 0, None)], 'haku', gm=False); assert not W.is_visible() and not tab.is_visible() and sent() == []; J(dict(foe=WOLF)); go([haku, wolf], 'haku'); assert W.is_visible(); assert W.get_by_text('Bogen wird gelesen').is_visible(), 'nach Rollenverlust ist nichts mehr da'; sent()
     B('Meine Leiste').click(); pg.get_by_label('Gegnerbögen im Kampf öffnen').uncheck(); assert not W.is_visible() and not tab.is_visible(); pg.get_by_label('Gegnerbögen im Kampf öffnen').check(); assert W.is_visible(); B('Meine Leiste').click()
     J(dict(foe=dict(i='-cWolf', none=1))); assert W.get_by_text('Kein Bogen lesbar').is_visible(); go([haku, wolf], 'haku', off=True); assert not W.is_visible()
+    # F9: gewuerfelt wird fuer die Figur am Zug, sonst die angeklickte, sonst die erste lebende
+    def zwei(akt='', h1='59/59'): r = oger(h1); r[4][1 if akt == '-o2' else 0].update(a=1 if akt else None); return r
+    klaue = lambda: (pg.locator('.foe1').first.get_by_role('button', name='Große Keule würfeln').click(), sent()[-1].split()[2])[1]
+    go([haku, zwei('-o2')], 'oger'); J(dict(foe=OGER)); sent(); assert klaue() == '-o2'; assert W.locator('.aim[aria-pressed=true]').inner_text() == 'Oger 2'; pg.screenshot(path='tests/out/g5.png')
+    B('Würfe für Oger 1').click(); assert klaue() == '-o1'; go([haku, zwei()], 'haku'); assert klaue() == '-o1'; go([haku, zwei('-o2')], 'oger'); assert klaue() == '-o2'; go([haku, zwei('', '0/59')], 'haku'); assert klaue() == '-o2', 'besiegt wird uebergangen'
+    # F7: fehlende Werte als Strich ohne Wurf
+    J(dict(foe=dict(OGER, rev='r2', ab=[[19, 4, 4], [None, None, 0]] + [[None] * 3] * 4, sk=[['Wahrnehmung', None]], sec=[dict(t='Aktionen', a=[dict(n='Strahl', hq=True, dmg=[dict(d='2d8+?', t='Kälte')])])]))); o = pg.locator('.foe1').first
+    for q in ('Probe GES', 'Wahrnehmung würfeln', 'Strahl würfeln'): assert o.get_by_role('button', name=q).is_disabled(), q
+    o.get_by_role('button', name='Rettungswurf GES').click(); assert sent() == ['!leiste npcwurf -o2 s1 r2']; pg.screenshot(path='tests/out/g6.png')
+    # F12: ohne Chat bleibt die Eingabe stehen, neue Namen kommen ueberall an, schmales Fenster schneidet nichts ab
+    n = W.get_by_label('TP-Änderung für Oger 1'); n.fill('7'); pg.evaluate("window.box=document.querySelector('#textchat-input');box.id='weg';0"); B('Schaden für Oger 1').click(); assert n.input_value() == '7'; pg.evaluate("box.id='textchat-input';0"); B('Schaden für Oger 1').click(); assert n.input_value() == '' and sent() == ['!leiste schaden -o1 7']
+    neu = zwei(); neu[4][0]['n'] = 'Grak'; go([haku, neu], 'haku'); assert W.get_by_label('TP-Änderung für Grak').count() == 1 and B('Heilung für Grak').count() == 1 and B('Heilung für Oger 1').count() == 0
+    pg.set_viewport_size({'width': 500, 'height': 420}); pg.wait_for_timeout(200); q = W.bounding_box(); assert q['x'] >= 0 and q['x'] + q['width'] <= 501 and q['y'] + 100 < 420, q; pg.set_viewport_size({'width': 1500, 'height': 850})
+    # F8: 41 verschiedene Boegen in Paketen zu 20
+    go([haku], 'haku'); sent(); go([haku] + [('n%d' % i, 'foe', '5', 0, [dict(i='-t%d' % i, n='N%d' % i, h='5/5', u='', c='-c%d' % i)]) for i in range(41)], 'haku'); q = [x.split()[2:] for x in sent()]; assert [len(x) for x in q] == [20, 20, 1] and len({y for x in q for y in x}) == 41, q
     assert not er, er; print('gegner ok')
