@@ -10,16 +10,16 @@ Diese Datei beschreibt immer nur den **aktuellen** Stand. Wer fertig ist, übers
 | Übergeben von | Claude |
 | Übergeben an | ChatGPT zur Gegenprüfung, danach entscheidet der Nutzer |
 | Freigegeben (`main`) | Mod 7.0, Browser-Skript 8.0 |
-| **Testfassung** (`entwicklung/mod-7.1-browser-8.1`) | **Mod 8.4, Browser-Skript 9.4, nicht freigegeben** |
+| **Testfassung** (`entwicklung/mod-7.1-browser-8.1`) | **Mod 8.5, Browser-Skript 9.5, nicht freigegeben** |
 | Wer ändert gerade den Code? | **niemand, frei** |
 
 ## Zuletzt gemacht
 
-- Fünfte Gegenprüfung von ChatGPT (`GEGENPRUEFUNG_CHATGPT_5.md`, Basis `d6b5fae`) nachgestellt und bewertet: K1 bis K7 bestätigt, K6 ist ein echter Textverlust. `REVIEW_CLAUDE_5.md`. **Quellcode unverändert**, die Korrektur wartet auf den Nutzer (T16).
-- Vierte Gegenprüfung von ChatGPT (`GEGENPRUEFUNG_CHATGPT_4.md`, Basis `ecc88a4`) bewertet und umgesetzt: Mod 8.4, Browser-Skript 9.4. Ursache, Änderung, Test und Grenze je Befund: `REVIEW_CLAUDE_4.md`.
-- Mod: J1 `renewFx`, `undoFx`. J2 `sheetInfo`, `kindValue`, Ereignisse für Attribute. J3 `readSheet`, `startAsk`, `nextAsk`, `isMute`. J4 `giveKey`. J5 `onJournal`, `onLoot`, `dropParts`, neues Feld `done`. J6 `loseConc`, `backInPlace`, `changeEffects`, `fixArea`.
-- Browser-Skript: J4 `connect`. J5 `sendSafe` (ersetzt `sendPack`), `sendEntry`, `sendLoot`, `answered`.
-- 60 Rechte- und Sicherheitsprüfungen je Tischart, 7 davon neu. Neu ist auch `tests/overlay_speichern.py`.
+- **K1 bis K7 behoben** (`GEGENPRUEFUNG_CHATGPT_5.md`). Ursache, Änderung, Nachweis und Grenze je Befund: `REVIEW_CLAUDE_5.md`, „Umsetzung“.
+- Mod: K1 `addReceipt`, `doneTo`, `onJournal`. K2 `forgetLost`. K3, K4 `initState`, `keep`, `cleanFx`, `cleanStep`. K5 `silence`. K7 `sheetInfo`.
+- Browser-Skript: K6 `sendSafe`, `sendEntry`, `saveJot`, Editor, `lootDrafts`. K1 `answered`.
+- **Feature-Freeze** und Fahrplan auf Anordnung des Projektleiters: `AGENTS.md`, `PROJECT.md`, `ROADMAP.md`.
+- `TESTANLEITUNG.md` für den Praxistest.
 
 ## Zugriff der KI-Systeme
 
@@ -36,19 +36,21 @@ ChatGPT hat `HANDOVER.md`, `AGENTS.md` und `TASKS.md` gelesen und die Regeln akz
 
 | Wo | Ergebnis |
 |---|---|
-| Nachbildung (`npm test`), 31.12.2026, Mod 8.4 / Browser-Skript 9.4 | alles bestanden, Jumpgate und alter Tisch |
+| Nachbildung (`npm test`), 31.12.2026, Mod 8.5 / Browser-Skript 9.5 | Exit 0, Jumpgate und alter Tisch, 66 Sicherheitsprüfungen je Tischart |
+| Neue Prüfungen gegen 8.4 / 9.4 | fallen durch wie erwartet, außer „K6 Editor“ (besteht auch dort) |
 | Vorhandener Spielstand in der Nachbildung | Inhalte und gespeicherte Nummern bleiben |
-| Bogen 2014 und 2024 | nur nachgebildet (`getSheetItem` und Attribute), nicht mit echten Bögen |
-| Echtes Roll20 | 7.0 / 8.0 läuft bei SL und Mitspieler, Praxistest läuft noch. **8.4 / 9.4 wurde dort noch nicht ausprobiert.** |
+| Bogen 2014 und 2024 | nur nachgebildet, nicht mit echten Bögen |
+| Echtes Roll20 | 7.0 / 8.0 läuft bei SL und Mitspieler. **8.5 / 9.5 wurde dort noch nicht ausprobiert.** |
 
 ## Nächster Schritt
 
-1. Der Nutzer entscheidet über die Korrekturrunde 8.5 / 9.5 zu K1 bis K7 (T16).
-2. Danach probiert der Nutzer die Fassung in einer Spielkopie (`TASKS.md`, T7).
-3. Erst nach seiner Freigabe kommt der Zweig in `main`.
+1. ChatGPT prüft 8.5 / 9.5 unabhängig (T17), ohne Codeänderung.
+2. Der Nutzer testet in einer Spielkopie nach `TESTANLEITUNG.md` (T7).
+3. Beide KIs werten die Ergebnisse aus. Danach Optimierung (Phase 4) und Freigabe der Basisversion (Phase 5).
 
 ## Offene Fragen
 
+- Übersteht der Spielspeicher der echten Kampagne den Wechsel von 7.0 auf 8.5? Eine Spielkopie zeigt das nicht, weil Roll20 `state` nicht mitkopiert. Vor der Freigabe braucht es dafür einen Weg.
 - Was meint der Nutzer mit „Zeit-Funktion“ (T2)?
 - Stimmen die Werte aus echten NSC-Bögen? Geprüft ist nur an nachgebauten. Was im Bogen 2024 nicht sicher lesbar ist, wird gesperrt statt geraten.
 - Heißt das Feld im echten Bogen 2024 `appState`, und steht bei Spielerfiguren im Bogen 2014 `npc` auf 0 (H3)?
@@ -59,9 +61,9 @@ ChatGPT hat `HANDOVER.md`, `AGENTS.md` und `TASKS.md` gelesen und die Regeln akz
 
 - **„Nicht erkennbar, ob Spielerfigur oder NSC“:** Zustände dieser Figur sieht nur die SL. Einmal auf „Spielerfigur“ klicken, dann sehen sie alle.
 - **„Dein Name in Roll20 ist nicht eindeutig“:** Zwei Spieler heißen gleich, oder eine Figur heißt so und wird auch von anderen gesteuert. Einen Namen ändern, dann geht es von selbst weiter.
-- **Browser-Skript startet nicht:** In Edge unter `edge://extensions` → Tampermonkey → Details „Nutzerskripts zulassen“ einschalten, Edge neu starten. Ohne die Meldung „Interface Update 8.x startet …“ läuft das Skript nicht.
+- **Browser-Skript startet nicht:** In Edge unter `edge://extensions` → Tampermonkey → Details „Nutzerskripts zulassen“ einschalten, Edge neu starten. Ohne die Meldung „Interface Update 9.x startet …“ läuft das Skript nicht.
 - **„Unterminated template“ in Tampermonkey:** Der Text wurde aus einer gekürzten Dateivorschau kopiert. Datei oder ZIP herunterladen.
-- **Nur eine Hälfte aktualisiert:** 9.4 braucht Mod 8.4. Mit einer älteren Mod wird Beute nicht bestätigt und beim Wiederholen doppelt gebucht. Mit Mod 7.0 meldet es beim Speichern „Keine Antwort von der Mod“, obwohl gespeichert wurde.
+- **Nur eine Hälfte aktualisiert:** 9.5 braucht Mod 8.5. Mit einer älteren Mod sind doppelte Buchungen möglich. Tampermonkey gilt für alle Spiele, nach einem Test in der Spielkopie also wieder die passende Fassung einsetzen. Mit Mod 7.0 meldet es beim Speichern „Keine Antwort von der Mod“, obwohl gespeichert wurde.
 - **Alles doppelt:** In Roll20 darf nur ein Eintrag der Mod aktiv sein, kein alter „IniLeiste“-Eintrag.
 
 ## Vorlage für die nächste Übergabe

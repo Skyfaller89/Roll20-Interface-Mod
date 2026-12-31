@@ -1,6 +1,6 @@
 # Interface Update – Projektvision und Zielsetzung
 
-Stand: 31.12.2026 · Mod 7.0 · Browser-Skript 8.0
+Stand: 31.12.2026 · freigegeben: Mod 7.0, Browser-Skript 8.0 · in Prüfung: Mod 8.5, Browser-Skript 9.5
 
 ## Worum es geht
 
@@ -38,6 +38,23 @@ Interface Update (früher „IniLeiste“) ist eine Erweiterung für Roll20. Sie
 - Sind zwei Spielernamen gleich, darf die Leiste dieser Spieler pausieren, bis ein Name geändert ist.
 - Nebel und Sichtlinien zählen vorerst nicht als „verdeckt“.
 - Spieler sehen im Journal nur Quests, von der SL Geteiltes und die Einträge der Gruppe.
+
+## Strategie: erst stabil, dann mehr
+
+Entscheidung des Projektleiters vom 31.12.2026: **Erst stabilisieren, dann in der Praxis testen, anschließend optimieren und schließlich erweitern. Qualität vor Funktionsumfang.** Bis zur stabilen Basisversion gilt ein Feature-Freeze (`AGENTS.md`), Phasen und langfristige Funktionen stehen in `ROADMAP.md`.
+
+**Die Basisversion wird freigegeben, wenn alles erfüllt ist:**
+
+- [ ] keine bekannten Sicherheitsprobleme, die eine Freigabe verhindern
+- [ ] kein bekannter erheblicher Datenverlust, keine doppelten Buchungen
+- [ ] alle automatischen Tests bestanden
+- [ ] Praxistest im echten Roll20 erfolgreich
+- [ ] Bogen 2014 und 2024 ausreichend bestätigt
+- [ ] unabhängige Gegenprüfung durch ChatGPT
+- [ ] Dokumentation vollständig
+- [ ] ausdrückliche Freigabe durch den Projektleiter
+
+Erst danach kommt der Zweig in `main`.
 
 ## Funktionsumfang
 

@@ -18,6 +18,16 @@ Gilt für ChatGPT, Claude und jede weitere KI. Claude-spezifische Ergänzungen s
 - Fremde Änderungen nicht stillschweigend zurückdrehen. Bedenken kommen in `HANDOVER.md` unter „Offene Fragen“.
 - Entscheidungen des Nutzers (siehe `PROJECT.md`) gelten, bis er selbst sie ändert.
 
+## Feature-Freeze (seit 31.12.2026)
+
+Im Entwicklungszweig gibt es **keine neuen Funktionen**, bis der Projektleiter die stabile Basisversion freigibt.
+
+- **Erlaubt:** Fehlerbehebung, Sicherheit, Datensicherheit, Stabilität, Kompatibilität, Leistung, Qualitätssicherung, Dokumentation.
+- **Neue Funktionen** nur planen und beschreiben (`ROADMAP.md`). Experimente bleiben vom Entwicklungszweig getrennt.
+- **Weitere Korrekturrunden** nur bei relevanten Sicherheitsproblemen, Datenverlust oder nachstellbaren Fehlern. Theoretische Sonderfälle werden notiert und halten den Praxistest nicht auf.
+- **Kein Merge nach `main`** ohne ausdrückliche Freigabe, kein Force-Push, bestehende Prüfungen nicht abschwächen.
+- Ergebnisse aus Nachbildung und echtem Roll20 immer getrennt festhalten.
+
 ## Unverrückbare Regeln im Code
 
 1. **Speicherplatz `state.IniLeiste` nicht umbenennen.** Dort liegen Journal, Beute, Kalender und Marker des laufenden Spiels. Neue Felder in `freshState()` ergänzen, vorhandene nicht umdeuten.

@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Interface Update für Roll20
 // @namespace    inileiste
-// @version      9.4
-// @description  Feste Leiste mit Initiative, Heiltränken, Ansichten, neues Interface, Aktionen, Journal, Beute, Kalender, Pointer und Ping. Läuft nur zusammen mit der Mod Interface Update ab 8.4 im Spiel.
+// @version      9.5
+// @description  Feste Leiste mit Initiative, Heiltränken, Ansichten, neues Interface, Aktionen, Journal, Beute, Kalender, Pointer und Ping. Läuft nur zusammen mit der Mod Interface Update ab 8.5 im Spiel.
 // @match        https://app.roll20.net/editor
 // @match        https://app.roll20.net/editor/*
 // @run-at       document-idle
@@ -14,7 +14,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '9.4';
+  const VERSION = '9.5';
   if (typeof document === 'undefined') { // versehentlich als Roll20-Mod eingefügt
     log('FALSCHE DATEI: Das ist das Browser-Skript für Tampermonkey. Hier gehört InterfaceUpdate.js hinein.');
     return;
@@ -1284,39 +1284,47 @@
   const today = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; };
 
   const pack = (o) => encodeURIComponent(JSON.stringify(o)).replace(/[!'()*~]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
-  // Ein Entwurf gilt erst als gespeichert, wenn die Mod das bestätigt. done(true) = gespeichert, sonst bleibt der Text stehen.
-  const saving = new Map();
-  // Ging nur die Bestätigung verloren, muss derselbe Inhalt mit derselben Kennung noch einmal gehen. Daran erkennt die Mod, dass er schon da ist.
-  const unsure = new Map(); // Inhalt -> { id, parts, at }
-  const saved = (id, ok) => {
-    const x = saving.get(id);
-    if (!x) return;
-    clearTimeout(x.late);
-    saving.delete(id);
-    x.done(ok);
-  };
-  const answered = (id, ok) => {
-    if (saving.has(id)) unsure.delete(saving.get(id).key);
-    saved(id, ok);
-  };
-  const sendSafe = (o, more, done) => {
+  // Eine Eingabe gilt erst als gespeichert, wenn die Mod das bestätigt. done(true) = gespeichert, sonst bleibt sie stehen.
+  // Kommt die Bestätigung erst nach dem Zeitablauf, folgt auf done(false) noch done(true, true).
+  const saving = new Map(); // Kennung -> { draft, done, late, out }
+  // Die Kennung gehört zum Entwurf, nicht zum Inhalt: Zwei gleiche Notizen sind zwei Vorgänge. Wird derselbe Entwurf unverändert
+  // noch einmal geschickt, behält er sie. Daran erkennt die Mod, dass sie ihn schon hat.
+  const sendSafe = (o, more, done, draft = {}) => {
     const key = JSON.stringify(o);
     const now = Date.now();
-    unsure.forEach((x, k) => { if (now - x.at > 1800000 || (unsure.size > 20 && !saving.has(x.id))) unsure.delete(k); });
-    const x = unsure.get(key) || { id: Math.random().toString(36).slice(2, 9), parts: pack({ ...o, ...more }).match(/.{1,1500}/g), at: now };
-    if (saving.has(x.id)) return; // ist gerade unterwegs
-    unsure.set(key, x);
-    if (!x.parts.every((t, i) => say(`!leiste j teil ${x.id} ${i + 1} ${x.parts.length} ${t}`))) {
+    if (draft.key !== key) Object.assign(draft, { key, id: Math.random().toString(36).slice(2, 9), parts: pack({ ...o, ...more }).match(/.{1,1500}/g), at: 0 });
+    const { id, parts } = draft;
+    if (saving.has(id) && !saving.get(id).out) return; // genau dieser Entwurf ist gerade unterwegs
+    saving.forEach((x, k) => { if (x.out && now - x.out > 1800000) saving.delete(k); });
+    const again = draft.at ? ` w${Math.ceil((now - draft.at) / 1000)}` : '';
+    if (!draft.at) draft.at = now;
+    if (!parts.every((t, i) => say(`!leiste j teil ${id} ${i + 1} ${parts.length} ${t}${again}`))) {
       tell('Der Roll20-Chat ist nicht erreichbar. Deine Eingabe ist noch da, bitte versuche es gleich noch einmal.', 6000);
       done(false);
       return;
     }
-    saving.set(x.id, { key, done, late: setTimeout(() => {
-      tell('Keine Antwort von der Mod. Deine Eingabe ist noch da. Schicke sie unverändert noch einmal ab, dann wird nichts doppelt angelegt.', 8000);
-      saved(x.id, false);
-    }, 10000) });
+    const x = { draft, done, out: 0 };
+    x.late = setTimeout(() => {
+      x.out = Date.now();
+      tell('Keine Antwort von der Mod. Deine Eingabe ist noch da. Schicke sie unverändert noch einmal ab: Ist sie schon gespeichert, wird sie nicht doppelt angelegt.', 8000);
+      done(false);
+    }, 10000);
+    saving.set(id, x);
   };
-  const sendEntry = (o, done) => sendSafe(o, { d: today(), page: (pageNow() || {}).id }, done);
+  const answered = (o) => {
+    const id = o.ok || o.no;
+    const x = saving.get(id);
+    if (!x) return;
+    clearTimeout(x.late);
+    saving.delete(id);
+    if (x.draft.id === id) x.draft.key = null; // erledigt oder abgelehnt: Das nächste Abschicken ist ein neuer Vorgang
+    if (o.old) tell('Ob das schon gespeichert wurde, lässt sich nicht mehr feststellen. Bitte sieh im Journal oder in der Beute nach. Schickst du es noch einmal ab, wird es neu angelegt.', 12000);
+    else if (o.no) tell('Nicht gespeichert. Deine Eingabe ist noch da. Den Grund nennt der Chat.', 6000);
+    if (o.ok) x.done(true, Boolean(x.out));
+    else if (!x.out) x.done(false);
+    if (o.alt) tell('War schon gespeichert, nichts doppelt angelegt.', 4000);
+  };
+  const sendEntry = (o, done, draft) => sendSafe(o, { d: today(), page: (pageNow() || {}).id }, done, draft);
 
   // Markierung setzen: nächster Klick auf die Karte bestimmt die Stelle
   let placing = null;
@@ -1360,19 +1368,28 @@
   };
   const jotAll = box('Für die Spieler sichtbar');
   const jotPin = box('Markierung setzen');
+  let jotDraft = {};
   const saveJot = () => {
     const x = jotText.value.trim();
     if (!x) { jotText.focus(); return; }
     const o = { k: model.gm && !jotAll.el.checked ? 'sl' : 'gr', x };
+    const draft = jotDraft;
+    jotDraft = {}; // was danach getippt wird, ist eine neue Notiz, auch bei gleichem Text
     jot.hidden = true;
     jotText.value = '';
     jotText.blur();
-    const back = (ok) => {
-      if (ok) { tell('Notiz gespeichert ✓', 2500); return; }
-      jotText.value = jotText.value.trim() ? `${x}\n\n${jotText.value}` : x;
+    const back = (ok, late) => {
+      if (ok) {
+        // Zu spät bestätigt: Der Text steht wieder im Feld. Nur ihn herausnehmen, was dazugekommen ist, bleibt.
+        if (late && jotText.value === x) { jotText.value = ''; jot.hidden = true; } else if (late && jotText.value.startsWith(`${x}\n\n`)) jotText.value = jotText.value.slice(x.length + 2);
+        tell('Notiz gespeichert ✓', 2500);
+        return;
+      }
+      if (jotText.value.trim()) jotText.value = `${x}\n\n${jotText.value}`;
+      else { jotText.value = x; jotDraft = draft; }
       jot.hidden = false;
     };
-    const go = (at) => sendEntry(at ? { ...o, pin: at } : o, back);
+    const go = (at) => sendEntry(at ? { ...o, pin: at } : o, back, draft);
     if (jotPin.el.checked && model.jpin) askPlace(go);
     else go(null);
   };
@@ -1485,7 +1502,14 @@
 
   // ---------- Gruppenbeute ----------
   // Die Eingabefelder bleiben stehen, wenn neue Daten kommen, damit beim Tippen nichts verloren geht
-  const sendLoot = (o, done = () => {}) => sendSafe({ loot: o }, {}, done);
+  // Hier ist der Knopf mit seinen Feldern der Entwurf: Dieselbe Buchung geht erst wieder, wenn die vorige beantwortet ist
+  const lootDrafts = new Map();
+  const sendLoot = (o, done = () => {}) => {
+    lootDrafts.forEach((x, k) => { if (!x.key) lootDrafts.delete(k); });
+    const k = JSON.stringify(o);
+    if (!lootDrafts.has(k)) lootDrafts.set(k, {});
+    sendSafe({ loot: o }, {}, done, lootDrafts.get(k));
+  };
   const COINS = [['pm', 'Platin'], ['gm', 'Gold'], ['em', 'Elektrum'], ['sm', 'Silber'], ['km', 'Kupfer']];
   const lootUi = {};
   const buildLoot = () => {
@@ -1612,18 +1636,22 @@
       small('•', 'Liste', line('- ')), small('🔗', 'Link', around('[', '](https://)', 'Text')), ink);
     const done = () => { jr.edit = null; jr.want = 0; fillList(); };
     let busy = false;
+    const draft = {};
     const save = () => {
       if (!area.value.trim() && !title.value.trim()) { area.focus(); return; }
       if (busy) return;
       busy = true;
       saveBtn.disabled = title.disabled = area.disabled = true;
-      sendEntry(o.i ? { i: o.i, h: title.value, x: area.value, base: o.u || o.t } : { k: o.k, q: o.q, h: title.value, x: area.value, from: o.from }, (ok) => {
+      const typed = [title.value, area.value];
+      sendEntry(o.i ? { i: o.i, h: title.value, x: area.value, base: o.u || o.t } : { k: o.k, q: o.q, h: title.value, x: area.value, from: o.from }, (ok, late) => {
+        // Zu spät bestätigt und inzwischen weitergeschrieben: offen lassen
+        if (late && (busy || jr.edit !== o || title.value !== typed[0] || area.value !== typed[1])) return;
         busy = saveBtn.disabled = title.disabled = area.disabled = false;
         if (jr.edit !== o) return; // inzwischen geschlossen
         if (!ok) { area.focus(); return; }
         if (!o.i) jr.tab = o.k === 'sl' ? 'sl' : o.q ? 'quest' : 'gr';
         done();
-      });
+      }, draft);
     };
     const saveBtn = small(o.from ? 'Mit Spielern teilen' : 'Speichern', '', save, 'main');
     winBody.replaceChildren(div('edit', ...(o.from ? [div('warn', 'Diese Fassung sehen die Spieler. Streiche, was sie nicht wissen sollen. Dein SL-Eintrag bleibt unverändert.')] : []), title, bar2, area, look));
@@ -1669,8 +1697,7 @@
     if (o.cfg) { fillCfg(o.cfg); return; }
     if (o.foe) { readFoe(o.foe); return; }
     if (o.ok || o.no) {
-      if (o.no && saving.has(o.no)) tell('Nicht gespeichert. Deine Eingabe ist noch da. Den Grund nennt der Chat.', 6000);
-      answered(o.ok || o.no, Boolean(o.ok));
+      answered(o);
       return;
     }
     if (o.all) jr.list.clear();

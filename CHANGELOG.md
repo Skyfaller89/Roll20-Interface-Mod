@@ -4,6 +4,23 @@ Mod und Browser-Skript zählen getrennt. Bis 4.x hieß das Projekt „IniLeiste�
 
 ## Noch nicht freigegeben
 
+### Projektentscheidung vom 31.12.2026: Feature-Freeze
+
+Keine neuen Funktionen bis zur stabilen Basisversion. Phasen: Korrektur K1 bis K7 (umgesetzt) → Gegenprüfung (läuft) → Praxistest → Optimierung → Basisversion → Ausbau. Einzelheiten: `ROADMAP.md`.
+
+### Mod 8.5 · Browser-Skript 9.5 (gleicher Zweig)
+
+Aus der fünften Gegenprüfung von ChatGPT. Beide Teile zusammen aktualisieren.
+
+- **Notizen gehen nicht mehr verloren:** Zwei gleiche Schnellnotizen direkt hintereinander werden beide gespeichert. Der Fehler kam mit 9.4 dazu.
+- **Späte Bestätigung:** Kommt sie erst nach der Warnung, schließt sich der gespeicherte Entwurf trotzdem.
+- **Keine doppelte Beute nach langer Unterbrechung:** Die Mod merkt sich Erledigtes eine Stunde lang. Ist es nicht mehr feststellbar, bucht sie nicht und bittet nachzusehen.
+- **Konzentration von Hand gelöscht bleibt gelöscht**, auch nach „Alles zurücknehmen“.
+- **Beschädigte Einträge im Spielstand** stören weder Start noch Speichern. Die SL bekommt einen Hinweis.
+- **Bögen, die nicht antworten:** Eine verspätete Antwort hebt eine neuere Pause nicht mehr auf.
+- **Gelöschte Rollenangabe im Bogen** wird auch ohne Ereignis von Roll20 erkannt.
+- **Tests:** 6 neue Prüfungen je Tischart, 4 neue Oberflächenprüfungen. Neu: `TESTANLEITUNG.md`.
+
 ### Mod 8.4 · Browser-Skript 9.4 (gleicher Zweig)
 
 Aus der vierten Gegenprüfung von ChatGPT. Beide Teile zusammen aktualisieren.

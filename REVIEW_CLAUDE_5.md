@@ -2,7 +2,7 @@
 
 Stand: 31.12.2026 · Zweig `entwicklung/mod-7.1-browser-8.1` · Geprüft: `d6b5fae` (Mod 8.4, Browser-Skript 9.4), **nicht freigegeben**
 
-`GEGENPRUEFUNG_CHATGPT_5.md` liegt unverändert im Repository. Der Auftrag war eine Prüfung. **Am Quellcode ist nichts geändert**, Korrekturen warten auf die Freigabe des Projektleiters.
+`GEGENPRUEFUNG_CHATGPT_5.md` liegt unverändert im Repository. Der Auftrag war eine Prüfung. Der Projektleiter hat die Korrektur danach beauftragt, **umgesetzt mit Mod 8.5 und Browser-Skript 9.5**, siehe „Umsetzung“. Der Teil davor beschreibt den Stand bei der Bewertung.
 
 Alle sieben Befunde habe ich selbst nachgestellt, K1 bis K5 und K7 mit der ganzen Mod in beiden Tischarten, K6 mit dem ganzen Browser-Skript. Alle sieben treffen zu.
 
@@ -34,6 +34,31 @@ Alle sieben Befunde habe ich selbst nachgestellt, K1 bis K5 und K7 mit der ganze
 
 Dazu je Befund ein Regressionstest, zuerst gegen `d6b5fae`, danach `npm test` vollständig.
 
-## Tests
+## Tests bei der Bewertung
 
 Ausgeführt: gezielte Proben zu K1 bis K7, nur Nachbildung. `npm test` lief nicht erneut, weil sich der Quellcode seit dem letzten Lauf (Exit 0) nicht geändert hat. Echtes Roll20: nicht geprüft.
+
+## Umsetzung in Mod 8.5 / Browser-Skript 9.5
+
+| Nr. | Ursache | Änderung | Grenze |
+|---|---|---|---|
+| K1 | nur die letzten 20 Belege je Spieler | Belege eine Stunde lang, höchstens 300. `doneTo` merkt, was wegfiel. Wiederholungen tragen `w<Sekunden>`; reicht der Beleg nicht zurück, wird mit Hinweis abgelehnt | Nach der Ablehnung muss der Spieler selbst nachsehen. Schickt er es noch einmal, wird neu angelegt |
+| K2 | `row.lost` überlebte Eingriffe von Hand | `forgetLost()` bei Löschen, „alle löschen“ und neuer Konzentration | Handlung von Hand geht immer vor, auch wenn sie ein Versehen war |
+| K3 | Einträge in Listen ungeprüft | `keep`, `cleanFx`, `cleanStep`, ein Hinweis an die SL | Unlesbare Dauer wird zu „ohne Ende“ |
+| K4 | Belege ungeprüft | Prüfung je Beleg. Nach Schäden gelten ältere Vorgänge als nicht feststellbar | wie K1 |
+| K5 | jede späte Antwort hob die Sperre auf | Zähler `silence`: nur wenn danach keine weitere Zeitüberschreitung kam | `getSheetItem` lässt sich weiterhin nicht abbrechen |
+| K6 | Kennung hing am Inhalt | Kennung je Entwurf, späte Bestätigung schließt den unveränderten Entwurf | Wird der Text nach verlorener Bestätigung geändert, entstehen zwei Einträge |
+| K7 | gelöschtes Attribut blieb ohne Ereignis gültig | `getObj` vor jeder Verwendung | Eine **neue** Rollenangabe ohne Ereignis wirkt nach höchstens 30 Sekunden. Verhalten im echten Roll20 nicht belegt |
+
+### Nachweis, nur Nachbildung
+
+| Prüfung | 8.4 / 9.4 | 8.5 / 9.5 |
+|---|---|---|
+| `tests/mod.sicherheit.test.js`: K1, K2, K3, K4, K5, K7, je Jumpgate und alter Tisch | alle 12 fallen durch | bestanden |
+| `tests/overlay_speichern.py`: K6 gleiche Notizen, K6 späte Bestätigung, K1 nicht mehr feststellbar | alle 3 fallen durch | bestanden |
+| `tests/overlay_speichern.py`: K6 Editor | besteht ebenfalls | bestanden |
+| `npm test` vollständig | – | Exit 0 |
+
+- „K6 Editor“ sichert vorhandenes Verhalten ab, **belegt aber die Korrektur nicht**, weil die alte Fassung auch besteht.
+- Die J5-Prüfung verlangte bisher höchstens 20 Belege. Das hielt den Fehler K1 fest und heißt jetzt höchstens 300.
+- Echtes Roll20: nicht geprüft.

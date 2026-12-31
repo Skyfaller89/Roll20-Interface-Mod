@@ -1,4 +1,4 @@
-# Speichern ohne Bestaetigung und Anmelden nach langer Pause (J4, J5). Die Uhr des Browsers wird vorgestellt.
+# Speichern ohne Bestaetigung und Anmelden nach langer Pause (J4, J5, K1, K6). Die Uhr des Browsers wird vorgestellt.
 import os, json, re, urllib.parse
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 os.makedirs('tests/out', exist_ok=True)
@@ -34,10 +34,12 @@ with sync_playwright() as p:
     d = json.dumps(dict(t=1e15, next=True, gm=True, round=1, jrev=0, jpin=True, color='#1e90ff', list=[]))
     pg.evaluate(ADD, 'INILEISTE1:' + ''.join('%02x' % ord(c) for c in urllib.parse.quote(d)) + ':'); pg.clock.run_for(800)
     def J(o): N[0] += 1; pg.evaluate(ADD, 'INIJRN1:%d:1:1:%s:' % (N[0], urllib.parse.quote(json.dumps(o), safe=''))); pg.clock.run_for(200)
+    alter = []       # Sekunden seit dem ersten Versuch, falls als Wiederholung gekennzeichnet
     def teile():     # abgeschickte Vorgaenge: Kennung und Inhalt
-        out = {}
+        out = {}; alter.clear()
         for x in pg.evaluate('sent.splice(0)'):
-            m = re.match(r'!leiste j teil (\w+) (\d+) (\d+) (.*)', x)
+            m = re.match(r'!leiste j teil (\w+) (\d+) (\d+) (\S+)(?: w(\d+))?$', x)
+            if m and m[5]: alter.append(int(m[5]))
             if m: out.setdefault(m[1], []).append(m[4])
         return [(k, json.loads(urllib.parse.unquote(''.join(v)))) for k, v in out.items()]
 
@@ -63,6 +65,38 @@ with sync_playwright() as p:
         g.fill('50'); B('Münzen in die Kasse').click(); c = teile(); assert c[0][0] != a[0][0]; J(dict(no=c[0][0])); assert g.input_value() == '50'; g.fill('7'); B('Münzen in die Kasse').click(); e = teile(); g.fill('8'); J(dict(ok=e[0][0])); assert g.input_value() == '8', 'inzwischen Getipptes bleibt'
         n = pg.get_by_label('Gegenstand', exact=True); n.fill('Ring'); B('Hinzufügen', exact=True).click(); x = teile(); assert n.input_value() == 'Ring'; J(dict(ok=x[0][0])); assert n.input_value() == ''
     pruefe('J5 Beute', beute)
+
+    # K6: Zwei gleiche Notizen vor der ersten Bestaetigung sind zwei Vorgaenge
+    jt = pg.get_by_placeholder('Kurz festhalten'); offen = lambda: jt.is_visible()
+    def tippe(t):
+        if not offen(): notiz()
+        jt.fill(t); jt.press('Enter')
+    def leer():
+        if B('Journal schließen').is_visible(): B('Journal schließen').click()
+        if offen(): jt.press('Escape')
+        teile()
+    def gleiche():
+        leer(); tippe('gleich'); a = teile(); tippe('gleich'); b2 = teile(); assert len(a) == len(b2) == 1 and a[0][0] != b2[0][0] and a[0][1]['x'] == b2[0][1]['x'] == 'gleich'
+        J(dict(ok=b2[0][0])); J(dict(ok=a[0][0])); pg.clock.run_for(12000); assert not offen(), 'beide bestaetigt, nichts kommt zurueck'
+        # Eine davon geht verloren: ihr Text kommt wieder
+        tippe('gleich'); a = teile(); tippe('gleich'); b2 = teile(); J(dict(ok=a[0][0])); pg.clock.run_for(10500); assert offen() and jt.input_value() == 'gleich'; jt.press('Enter'); q = teile(); assert q == b2 and alter and 10 <= alter[0] <= 13, alter; J(dict(ok=q[0][0])); assert not offen()
+    pruefe('K6 gleiche Notizen', gleiche)
+    def spaet():
+        leer(); tippe('eins'); a = teile(); pg.clock.run_for(10500); assert jt.input_value() == 'eins'; J(dict(ok=a[0][0])); assert not offen(), 'spaete Bestaetigung schliesst den Entwurf'
+        tippe('eins'); a = teile(); pg.clock.run_for(10500); jt.fill('eins und mehr'); J(dict(ok=a[0][0])); assert offen() and jt.input_value() == 'eins und mehr', 'Weitergeschriebenes bleibt'
+        jt.fill('zwei'); jt.press('Enter'); teile(); tippe('drei'); teile(); jt2 = 'halb'; notiz(); jt.fill(jt2); pg.clock.run_for(10500); v = jt.input_value(); assert all(x in v for x in ('zwei', 'drei', 'halb')), v
+    pruefe('K6 spaete Bestaetigung', spaet)
+    # Editor im Journal
+    def editor():
+        leer(); B('Kampagnen-Journal').click(); J(dict(all=1, set=[], loot=dict(coins={}, names=[], log=[], items=[]))); W = pg.locator('.win:not(.cfg)'); W.get_by_role('button', name='Spieler', exact=True).click(); W.get_by_role('button', name='Neuer Eintrag').click(); T2 = W.get_by_label('Text', exact=True)
+        T2.fill('lang'); teile(); W.get_by_role('button', name='Speichern').click(); a = teile(); pg.clock.run_for(10500); W.get_by_role('button', name='Speichern').click(); assert teile() == a; pg.clock.run_for(10500); T2.fill('lang und mehr'); J(dict(ok=a[0][0])); assert T2.input_value() == 'lang und mehr'
+        W.get_by_role('button', name='Speichern').click(); c = teile(); assert c[0][0] != a[0][0]; J(dict(ok=c[0][0])); assert T2.count() == 0
+    pruefe('K6 Editor', editor)
+    # K1: nicht mehr feststellbar. Erst der naechste Klick ist ein neuer Vorgang.
+    def unklar():
+        leer(); tippe('alt'); a = teile(); pg.clock.run_for(10500); pg.clock.fast_forward(3 * 3600000); pg.clock.run_for(100); assert jt.input_value() == 'alt'; jt.press('Enter'); q = teile(); assert q == a and alter[0] >= 10800, alter
+        J(dict(no=a[0][0], old=1)); assert offen() and jt.input_value() == 'alt'; assert pg.get_by_text('nicht mehr feststellen').is_visible(); jt.press('Enter'); c = teile(); assert c[0][0] != a[0][0] and not alter; J(dict(ok=c[0][0], alt=1)); assert pg.get_by_text('War schon gespeichert').is_visible() and not offen()
+    pruefe('K1 nicht mehr feststellbar', unklar)
     assert not er, er
     if fehler: raise SystemExit('nicht bestanden: ' + ', '.join(fehler))
     print('speichern ok')

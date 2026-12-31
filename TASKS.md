@@ -8,34 +8,14 @@ Status: `offen` · `in Arbeit (KI, Datum)` · `wartet auf Nutzer` · `erledigt`
 |---|---|---|
 | T1 | Ergebnisse des Praxistests sammeln (Liste unten) | wartet auf Nutzer |
 | T2 | Zeit-Funktion: Kalender oder Zug-Timer, was soll anders werden? | wartet auf Nutzer |
-| T16 | Korrekturrunde 8.5 / 9.5 zu K1 bis K7 freigeben (`REVIEW_CLAUDE_5.md`), vor dem Praxistest T7 | wartet auf Nutzer |
-| T7 | Mod 8.4 / Browser-Skript 9.4 in einer Spielkopie testen und freigeben oder ablehnen (Liste unten) | wartet auf Nutzer |
+| T7 | Praxistest: Mod 8.5 / Browser-Skript 9.5 in einer Spielkopie nach `TESTANLEITUNG.md`, Ergebnisse unten eintragen | wartet auf Nutzer |
 
-### Test der Fassung 8.4 / 9.4 zu T7
+### Ergebnisse des Praxistests zu T7 (nur echtes Roll20)
 
-- [ ] Beide Teile aktualisiert, Leiste erscheint bei SL und Spieler
-- [ ] Vorhandenes Journal, Beute und Kalender sind vollständig
-- [ ] Notiz speichern: „Notiz gespeichert“ erscheint
-- [ ] Münzen und Gegenstand eintragen: Die Felder leeren sich kurz danach, nichts steht doppelt da
-- [ ] Beim Spieler kurz das Internet trennen, Notiz speichern, wieder verbinden und unverändert noch einmal speichern: nur ein Eintrag
-- [ ] Verdeckter Gegner am Zug: beim Spieler ändert sich nichts, auch nicht die Rundenzahl
-- [ ] Zustand geben: Symbol erscheint am Token, zählt mit und verschwindet am Ende
-- [ ] Zustand eines NSC: Spieler sehen nichts, nach 👁 sehen sie ihn in der Leiste und am Token
-- [ ] Zustand einer Spielerfigur (Bogen 2014 und 2024): Alle sehen ihn, es kommt kein Hinweis „nicht erkennbar“
-- [ ] NSC, den ein Spieler steuert, mit Konzentration und Schaden: Nur die SL wird zum Würfeln aufgefordert
-- [ ] Zwei Zustände, einer davon mit 1 Runde, danach ein verdeckter Gegner: Beim Spieler ändert sich nichts
-- [ ] Eigene Statussymbole am Token bleiben dabei stehen
-- [ ] Gegnerbögen öffnen sich, wenn NSC Initiative haben, beim Spieler nicht
-- [ ] Werte mit dem echten Bogen vergleichen, je ein NSC mit Bogen 2014 und 2024
-- [ ] Gegnerbögen minimieren, ausblenden, verschieben, Größe ändern
-- [ ] Aus dem Gegnerbogen würfeln, Schaden eintragen, ganzen Bogen öffnen (↗)
-- [ ] SL-Pointer auf einer anderen Seite: beim Spieler nichts zu sehen
-- [ ] SL-Markierung auf der Karte: der Spieler sieht sie nicht
-- [ ] Getrennte Gruppen: Jeder sieht nur seine Seite, Runde und Marker ändern sich nur bei eigenen Zügen
-- [ ] Zwei gleiche Gegner: Der Wurf nennt die Figur, die am Zug ist
-- [ ] Wert im NSC-Bogen ändern und würfeln: Die Mod lädt neu und bittet um einen zweiten Klick
-- [ ] Initiative und Rettungswurf mit Bogen 2014 und 2024
-- [ ] Flächenschaden auf eine konzentrierte Figur, dann „Alles zurücknehmen“
+Noch keine. Nummern wie in `TESTANLEITUNG.md`.
+
+| Nr. | Ergebnis | Bemerkung |
+|---|---|---|
 
 ### Praxistest zu T1
 
@@ -52,19 +32,28 @@ Status: `offen` · `in Arbeit (KI, Datum)` · `wartet auf Nutzer` · `erledigt`
 - [ ] F8, Augen-Knopf und Zurücksetzen
 - [ ] Neue Oberfläche: Jeder Knopf löst die richtige Roll20-Funktion aus
 
-## Technik
+## Bei ChatGPT
 
 | Nr. | Aufgabe | Status |
 |---|---|---|
-| T5 | Leerlauf des Browser-Skripts senken (im Test rund 140 bis 180 ms je Sekunde, Messung enthält die Testseite) | offen |
+| T17 | Unabhängige Gegenprüfung von Mod 8.5 / Browser-Skript 9.5 | offen |
+
+## Technik
+
+Phase 4, erst nach dem Praxistest und nur nach Messwerten.
+
+| Nr. | Aufgabe | Status |
+|---|---|---|
+| T5 | Leerlauf des Browser-Skripts senken (im Test rund 140 bis 240 ms je Sekunde, Messung enthält die Testseite) | offen |
 | T6 | Tests automatisch bei jedem Push laufen lassen, auf GitHub | offen |
 
 | T9 | Erlaubte Bildadressen enger fassen (B6), vorher echte Adressen sammeln | offen |
 
-T5, T6 und T9 sind Vorschläge, der Nutzer hat sie nicht beauftragt.
+T5 und T6 sind für Phase 4 vorgesehen. T9 ist ein Vorschlag, nicht beauftragt.
 
 ## Zuletzt erledigt
 
+- **T16:** K1 bis K7 behoben (Mod 8.5, Browser-Skript 9.5, 31.12.2026), `REVIEW_CLAUDE_5.md`. Feature-Freeze und Fahrplan verankert
 - **T15:** Vierte Gegenprüfung umgesetzt (Mod 8.4, Browser-Skript 9.4, 31.12.2026), `REVIEW_CLAUDE_4.md`
 - **T14:** Dritte Gegenprüfung umgesetzt (Mod 8.3, Browser-Skript 9.3, 31.12.2026), `REVIEW_CLAUDE_3.md`
 - **T13:** Zustände von NSC je Token freigeben (Mod 8.2, Browser-Skript 9.2, 31.12.2026)

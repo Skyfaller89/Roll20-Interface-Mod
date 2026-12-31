@@ -1,4 +1,4 @@
-/* Interface Update 8.4 (frueher IniLeiste) - Mod-Teil. Laeuft nur zusammen mit dem Browser-Skript in Tampermonkey
+/* Interface Update 8.5 (frueher IniLeiste) - Mod-Teil. Laeuft nur zusammen mit dem Browser-Skript in Tampermonkey
  * Chat: !leiste  (oeffnet das Menue, nur fuer den SL)
  */
 /* global IniLeiste, on, state, Campaign, getObj, findObjs, createObj, sendChat, sendPing, playerIsGM, log, randomInteger, getSheetItem, getAttrByName */
@@ -30,23 +30,44 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   const whisper = (html) => sendChat(NAME, `/w gm ${html}`, null, { noarchive: true });
 
   const freshState = () => ({ on: true, clients: {}, keys: {}, effect: true, marker: '', markers: { spieler: '', npc: '' }, roles: {}, factors: {}, spin: false, gallery: [], camera: false, round: 1, roundPub: 1, pages: {},
-      hurt: true, skip: true, group: true, soon: true, hpBar: 3, turnTime: 0, turnAt: 0, turnAtPub: 0, pubTurn: '', foeSecret: true, fxSee: {}, shareInit: true, call: false, inits: {}, journal: { n: 0, rev: 0, on: 0, pub: 0, list: [], books: {} }, playerPins: true, ds: {}, acts: {}, useActs: true, loot: { n: 0, r: 0, on: 0, coins: {}, items: [], log: [] }, cal: { on: false }, effects: {}, tokenFx: true, marks: {}, undo: [], done: {}, reinf: {}, markerSize: 1.5, layer: isJump() ? 'foreground' : 'objects', source: 'token', portraits: {}, objs: [] });
+      hurt: true, skip: true, group: true, soon: true, hpBar: 3, turnTime: 0, turnAt: 0, turnAtPub: 0, pubTurn: '', foeSecret: true, fxSee: {}, shareInit: true, call: false, inits: {}, journal: { n: 0, rev: 0, on: 0, pub: 0, list: [], books: {} }, playerPins: true, ds: {}, acts: {}, useActs: true, loot: { n: 0, r: 0, on: 0, coins: {}, items: [], log: [] }, cal: { on: false }, effects: {}, tokenFx: true, marks: {}, undo: [], done: {}, doneTo: {}, reinf: {}, markerSize: 1.5, layer: isJump() ? 'foreground' : 'objects', source: 'token', portraits: {}, objs: [] });
   const undoFx = (list, h) => {
     const names = Array.isArray(h.names) ? h.names : [];
     const out = list.map((f) => (names.includes(f.n) && f.l ? { n: f.n, l: f.l + 1 } : f));
     (Array.isArray(h.gone) ? h.gone : []).forEach((n) => { if (!out.some((f) => f.n === n)) out.push({ n, l: 1 }); });
     return out;
   };
+  // Ein einziger kaputter Eintrag darf weder den Start noch das Speichern verhindern. Gueltiges bleibt, der Rest faellt weg.
+  let damaged = 0;
+  const keep = (list, good) => {
+    const out = list.filter(good);
+    damaged += list.length - out.length;
+    return out;
+  };
+  const cleanFx = (list) => keep(list, (f) => f && typeof f === 'object' && typeof f.n === 'string' && f.n.trim()).map((f) => {
+    const l = Number(f.l || 0);
+    if (Number.isInteger(l) && l >= 0 && l <= 999) return { n: f.n, l };
+    damaged += 1;
+    return { n: f.n, l: 0 };                 // Dauer unlesbar: lieber bis zum Entfernen behalten als still verlieren
+  });
+  const cleanStep = (h) => {
+    if (Array.isArray(h.was)) h.was = cleanFx(h.was);
+    if (Array.isArray(h.list)) h.list = cleanFx(h.list);
+    ['names', 'gone'].forEach((k) => { if (Array.isArray(h[k])) h[k] = keep(h[k], (n) => typeof n === 'string' && n); });
+    if (h.u !== undefined && typeof h.u !== 'string') delete h.u;
+  };
   // Bis 8.2 stand im Verlauf nur, was abgelaufen ist (names, gone). Einmal beim Start in ganze Listen umrechnen, vom Neuesten
   // zum Aeltesten. Sonst kaeme ein geloeschter Zustand beim Zurueckgehen wieder, weil changeEffects ihn dort nicht findet.
   const renewFx = (now, kind) => {
     const list = {};
     const of = (key) => list[key] || (Array.isArray(now.effects[key]) ? now.effects[key] : []);
+    now.undo = keep(now.undo, (h) => kind(h) === 'object' && typeof h.key === 'string');
+    now.undo.forEach(cleanStep);
     Object.values(now.pages).forEach((p) => {
-      if (p.h !== undefined && kind(p.h) !== 'object') delete p.h;
+      if (p.h !== undefined && kind(p.h) !== 'object') { delete p.h; damaged += 1; }
+      if (p.h) cleanStep(p.h);
       if (p.h && !Array.isArray(p.h.list)) p.h = { list: undoFx(of(p.k), p.h), ...(p.h.u === undefined ? {} : { u: p.h.u }) };
     });
-    now.undo = now.undo.filter((h) => kind(h) === 'object');
     now.undo.slice().reverse().forEach((h) => {
       if (!Array.isArray(h.was)) h.was = undoFx(of(h.key), h);
       list[h.key] = h.was;
@@ -71,7 +92,10 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     ['journal', 'loot', 'cal', 'markers'].forEach((k) => { now[k] = fill(defaults[k], now[k]); });
     now.journal.list = now.journal.list.filter((e) => kind(e) === 'object');
     now.loot.items = now.loot.items.filter((e) => kind(e) === 'object');
-    Object.keys(now.effects).forEach((k) => { if (!Array.isArray(now.effects[k])) delete now.effects[k]; });
+    Object.keys(now.effects).forEach((k) => {
+      if (Array.isArray(now.effects[k])) now.effects[k] = cleanFx(now.effects[k]);
+      else { delete now.effects[k]; damaged += 1; }
+    });
     // Spieler bekommen eigene Nummern ohne Luecken, sonst verrieten fehlende Nummern geheime Eintraege. Die alten bleiben.
     const number = (box, list) => list.forEach((x) => { if (!x.o) { box.on += 1; x.o = box.on; } });
     number(now.journal, now.journal.list.filter((e) => e.k === 'gr'));
@@ -79,7 +103,14 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     if (!now.journal.pub) now.journal.pub = now.journal.list.reduce((a, e) => (e.k === 'gr' ? Math.max(a, e.r || 0) : a), now.loot.r || 0);
     Object.keys(now.pages).forEach((k) => { if (kind(now.pages[k]) !== 'object') delete now.pages[k]; });
     renewFx(now, kind);
-    Object.keys(now.done).forEach((k) => { if (!Array.isArray(now.done[k])) delete now.done[k]; });
+    // Belege: [Kennung, Pruefsumme, Zeit]. Bis 8.4 ohne Zeit und nur die letzten 20. Fehlt etwas, ist fuer aeltere Vorgaenge nichts mehr sicher.
+    Object.keys(now.doneTo).forEach((k) => { if (!Number.isFinite(now.doneTo[k])) now.doneTo[k] = Date.now(); });
+    Object.keys(now.done).forEach((k) => {
+      const have = Array.isArray(now.done[k]) ? now.done[k] : [null];
+      const good = keep(have, (x) => Array.isArray(x) && /^\w{1,12}$/.test(x[0]) && typeof x[1] === 'string' && /^\w{1,12}$/.test(x[1]));
+      if (good.length < have.length || (have.length >= 20 && have.some((x) => x.length < 3))) now.doneTo[k] = Date.now();
+      now.done[k] = good.map((x) => [x[0], x[1], Number.isFinite(x[2]) ? x[2] : Date.now()]);
+    });
     state[KEY] = Object.assign(now, { ver: 13 });
   };
   // Beim Start vergessen, was zu geloeschten Tokens gehoert
@@ -362,11 +393,11 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   const sheets = {};
   const sheetInfo = (id) => {
     // Die Suche durch alle Werte ist teuer. Die gefundenen Attribute selbst werden aber jedes Mal nachgesehen:
-    // Ein umbenanntes oder geaendertes darf nicht weiter etwas offenlegen, auch wenn Roll20 kein Ereignis dazu schickt.
-    if (!sheets[id] || Date.now() - sheets[id].at > 30000 || sheets[id].from.some((x) => x.o.get('name') !== x.n || kindValue(x.o) !== x.c)) {
+    // Ein umbenanntes, geaendertes oder geloeschtes darf nicht weiter etwas offenlegen, auch wenn Roll20 kein Ereignis dazu schickt.
+    if (!sheets[id] || Date.now() - sheets[id].at > 30000 || sheets[id].from.some((x) => (x.there && !getObj('attribute', x.o.id)) || x.o.get('name') !== x.n || kindValue(x.o) !== x.c)) {
       const v = {};
       const from = [];
-      findObjs({ _type: 'attribute', _characterid: id }).forEach((x) => { const n = x.get('name'); if (KIND_NAMES.includes(n)) { v[n] = x.get('current'); from.push({ o: x, n, c: kindValue(x) }); } });
+      findObjs({ _type: 'attribute', _characterid: id }).forEach((x) => { const n = x.get('name'); if (KIND_NAMES.includes(n)) { v[n] = x.get('current'); from.push({ o: x, n, c: kindValue(x), there: Boolean(getObj('attribute', x.id)) }); } });
       const text = (x) => String(x === undefined || x === null ? '' : x).trim().toLowerCase();
       const flag = (x) => (/^(1|on|true)$/.test(text(x)) ? 'npc' : /^(0|off|false)$/.test(text(x)) ? 'pc' : '');
       const app = text(v.appState);
@@ -913,7 +944,9 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     changeEffects(id, withoutFx('Konzentration'));
     conc = conc.filter((c) => c.id !== id);
   };
-  // Setzt sie an ihre alte Stelle: hinter den naechsten, der davor stand und noch da ist, sonst vor den naechsten danach
+  // backInPlace setzt sie an ihre alte Stelle: hinter den naechsten, der davor stand und noch da ist, sonst vor den naechsten danach
+  // Wer die Konzentration von Hand entfernt oder neu setzt, hat entschieden: Kein frueherer Schaden bringt sie dann zurueck. Ohne Kennung fuer alle.
+  const forgetLost = (id) => blasts.forEach((b) => b.rows.forEach((row) => { if (id === undefined || row.id === id) delete row.lost; }));
   const backInPlace = (lost) => (list, at) => {
     const was = lost.has(at) ? lost.get(at) : lost.get(null);      // Ansichten, die erst spaeter entstanden sind, wie die echte
     if (!was || list.some((x) => x.n === 'Konzentration')) return list;
@@ -1543,6 +1576,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
   const asks = { active: 0, open: new Set(), wait: [[], []] };
   const mute = {};               // Bogen -> seit wann er schweigt und wie oft schon
   const isMute = (id, later) => Boolean(mute[id]) && Date.now() - mute[id].at < (later ? Math.min(600000, 10000 * 2 ** (mute[id].n - 1)) : 10000);
+  let silence = 0;               // zaehlt jede Zeitueberschreitung, vier zugleich als eine
   const startAsk = (q) => {
     const call = { at: Date.now() };
     let over = false;
@@ -1559,11 +1593,18 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     asks.open.add(call);
     late = setTimeout(() => {
       const m = mute[q.id];
-      if (!m || Date.now() - m.at > 1000) mute[q.id] = { at: Date.now(), n: (m ? m.n : 0) + 1 };      // vier zugleich zaehlen einmal
+      if (!m || Date.now() - m.at > 1000) { silence += 1; mute[q.id] = { at: Date.now(), n: (m ? m.n : 0) + 1, no: silence }; }
+      call.no = mute[q.id].no;
       end();
     }, ASK.wait);
-    // Eine verspaetete Antwort gibt nur den Platz frei und zeigt, dass der Bogen wieder antwortet
-    const closed = (v, ok) => { asks.open.delete(call); if (ok) delete mute[q.id]; end(v); nextAsk(); };
+    // Eine verspaetete Antwort gibt den Platz frei. Dass der Bogen wieder antwortet, zeigt sie nur,
+    // wenn er seither nicht noch einmal geschwiegen hat.
+    const closed = (v, ok) => {
+      asks.open.delete(call);
+      if (ok && mute[q.id] && (call.no === undefined || call.no === mute[q.id].no)) delete mute[q.id];
+      end(v);
+      nextAsk();
+    };
     (async () => getSheetItem(q.id, q.name))().then((v) => closed(v, true), () => closed(undefined, false));
   };
   const nextAsk = () => {
@@ -2100,6 +2141,13 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     return true;
   };
 
+  // Belege ueber Erledigtes: eine Stunde lang, hoechstens 300 je Spieler. doneTo haelt fest, bis wann schon welche weggefallen sind.
+  const addReceipt = (pid, id, sum, now) => {
+    const list = (S().done[pid] || []).filter((x) => x[0] !== id).concat([[id, sum, now]]);
+    const left = list.slice(-300).filter((x) => now - x[2] < 3600000);
+    if (left.length < list.length) S().doneTo[pid] = Math.max(S().doneTo[pid] || 0, ...list.filter((x) => !left.includes(x)).map((x) => x[2]));
+    S().done[pid] = left;
+  };
   const onJournal = (msg, a, args) => {
     const pid = msg.playerid;
     // Waehrend der Namenspause nichts annehmen, was eine Antwort braucht: Der Text bliebe ohne Bestaetigung stehen und
@@ -2107,7 +2155,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     const pl0 = onlinePlayer(pid);
     if (pl0 && !address(pl0) && !['lade', 'frei'].includes(a)) { hold(pid); return; }
     if (a === 'teil') {                           // langer Text in Stuecken: Kennung, Nummer, Anzahl, Inhalt
-      const [id, nr, total, data] = args;
+      const [id, nr, total, data, again] = args;
       const n = Number(nr);
       const all = Number(total);
       if (!/^\w{1,12}$/.test(id) || !Number.isInteger(all) || !Number.isInteger(n) || !(all >= 1 && all <= 40) || !(n >= 1 && n <= all) || !data || data.length > 1500) return;
@@ -2128,16 +2176,19 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
       delete parts[at];
       // Schon erledigt, nur die Bestaetigung ging verloren: noch einmal bestaetigen, nichts noch einmal tun
       const sum = checksum(text);
-      const done = S().done[pid] || [];
-      if (done.some((x) => x[0] === id && x[1] === sum)) { sendJournal(pid, { ok: id }); return; }
+      if ((S().done[pid] || []).some((x) => x[0] === id && x[1] === sum)) { sendJournal(pid, { ok: id, alt: 1 }); return; }
+      // w<Sekunden>: Das Browser-Skript wiederholt etwas, das es vor so langer Zeit zuerst geschickt hat. Reichen die Belege nicht
+      // so weit zurueck, laesst sich nicht mehr sagen, ob es schon erledigt ist. Dann nichts tun und nachfragen lassen.
+      const age = /^w(\d{1,9})$/.exec(again || '');
+      if (age && now - Number(age[1]) * 1000 - 5000 <= (S().doneTo[pid] || 0)) { sendJournal(pid, { no: id, old: 1 }); return; }
       let o;
       try { o = JSON.parse(decodeURIComponent(text)); } catch (e) { sendJournal(pid, { no: id }); return; }
       if (!o || typeof o !== 'object' || Array.isArray(o)) return;
       const saved = o.loot && typeof o.loot === 'object' && !Array.isArray(o.loot) ? onLoot(msg, o.loot) : o.i ? changeEntry(msg, o) : addEntry(msg, o);
       if (saved) {
-        S().done[pid] = done.filter((x) => x[0] !== id).concat([[id, sum]]).slice(-20);
+        addReceipt(pid, id, sum, now);
         const all1 = Object.keys(S().done);
-        if (all1.length > 30) all1.filter((x) => !getObj('player', x)).forEach((x) => delete S().done[x]);
+        if (all1.length > 30) all1.filter((x) => !getObj('player', x)).forEach((x) => { delete S().done[x]; delete S().doneTo[x]; });
       }
       sendJournal(pid, saved ? { ok: id } : { no: id });      // erst danach gibt das Browser-Skript den Entwurf auf
       return;
@@ -2591,18 +2642,19 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
         const name = m ? m[1].replace(/[^\p{L}\p{N} .-]/gu, '').trim().slice(0, 24) : '';
         const toks = (msg.selected || []).map((x) => getObj('graphic', x._id)).filter(Boolean);
         if (!name || !toks.length) { whisper('Bitte zuerst Tokens auswählen. Beispiel: <b>!leiste zustand Vergiftet 3</b>'); return; }
-        toks.forEach((t) => changeEffects(t.id, withFx(name, Number(m[2] || 0))));
+        toks.forEach((t) => { if (name === 'Konzentration') forgetLost(t.id); changeEffects(t.id, withFx(name, Number(m[2] || 0))); });
         askKind(toks);
         break;
       }
       case 'zustandweg': {
         if (a === 'alle') {
+          forgetLost();
           const keys = Object.keys(S().effects).concat(S().undo.map((h) => h.key), Object.values(S().pages).map((p) => p.k));
           [...new Set(keys)].forEach((k) => changeEffects(k, () => []));
           break;
         }
         const name = msg.content.trim().split(/\s+/).slice(3).join(' ');
-        a.split(',').forEach((k) => changeEffects(k, withoutFx(name)));
+        a.split(',').forEach((k) => { if (name === 'Konzentration') forgetLost(k); changeEffects(k, withoutFx(name)); });
         break;
       }
       case 'zustaende': showEffects(); return;
@@ -2677,6 +2729,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
       case 'zustandfuer': {
         const name = msg.content.trim().split(/\s+/).slice(4).join(' ').replace(/[^\p{L}\p{N} .-]/gu, '').trim().slice(0, 24);
         if (!getObj('graphic', a) || !/^\d{1,3}$/.test(b) || !name) return;
+        if (name === 'Konzentration') forgetLost(a);
         changeEffects(a, withFx(name, Number(b)));
         askKind([getObj('graphic', a)]);
         break;
@@ -2795,6 +2848,7 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     initState();
     tidy();
     clear();
+    if (damaged) whisper(`Im Spielstand waren ${damaged} beschädigte Einträge bei Zuständen oder Speicherbelegen. Sie wurden entfernt oder zurückgesetzt, alles andere ist erhalten. Bitte sieh die Zustände kurz durch.`);
     try { closePins(); } catch (e) { log(`${NAME}: ${e.stack || e}`); }
     if (typeof IniLeiste !== 'undefined') whisper('<b>Achtung:</b> Das alte Skript IniLeiste läuft noch mit. Bitte lösche es unter Mod-Skripte, sonst passiert alles doppelt.');
     on('chat:message', (msg) => {
@@ -2817,8 +2871,8 @@ var InterfaceUpdate = InterfaceUpdate || (() => {
     });
     setInterval(safeDraw, CFG.pollMs);   // faengt auch Aenderungen durch andere Mods ab
     safeDraw();
-    log(`${NAME} 8.4 bereit. Menue im Chat: !leiste`);
-    whisper('<b>Interface Update 8.4 läuft.</b> Menü: <b>!leiste</b>');
+    log(`${NAME} 8.5 bereit. Menue im Chat: !leiste`);
+    whisper('<b>Interface Update 8.5 läuft.</b> Menü: <b>!leiste</b>');
   });
 
   return { redraw: safeDraw, next };
