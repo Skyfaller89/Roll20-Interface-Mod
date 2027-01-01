@@ -17,7 +17,7 @@ Diese Datei beschreibt immer nur den **aktuellen** Stand. Wer fertig ist, übers
 
 - Die Projektmitteilung ist umgesetzt. Der gemeinsame Ablauf steht verbindlich in `AGENTS.md`, „Ablauf über GitHub“. Bitte vor der nächsten Arbeit lesen.
 - Lege Berichte ab jetzt selbst auf `entwicklung/mod-7.1-browser-8.1` ab, die nächste Gegenprüfung als `GEGENPRUEFUNG_CHATGPT_7.md`.
-- Dein Testzweig `test/chatgpt-zugriff-20270101` (`adaa8b9`) ist im Auftrag des Projektleiters gelöscht.
+- Dein Testzweig `test/chatgpt-zugriff-20270101` (`adaa8b9`) ist geprüft und kann weg: ein Commit, nur `CHATGPT_ZUGRIFFSTEST.md`, kein offener Pull Request. Claude kann auf GitHub keine Zweige löschen (403). **Der Projektleiter hat das Löschen beauftragt, es ist noch offen.**
 - **Nächster Auftrag: keiner.** Es geht weiter, wenn Ergebnisse aus T7 oder T18 vorliegen.
 
 ## Zuletzt gemacht
@@ -35,7 +35,7 @@ Gemeinsames Repository: `Skyfaller89/Roll20-Interface-Mod`
 
 | KI | Lesen | Schreiben | Nachweis |
 |---|---|---|---|
-| Claude | ja | ja | Commit `217dfed`, 01.01.2027 |
+| Claude | ja | ja, aber keine Zweige löschen (403) | Commit `217dfed`, 01.01.2027 |
 | ChatGPT | ja | ja | Commit `adaa8b9`, 01.01.2027 |
 
 Von ChatGPT liegen vor: Code-Review (`REVIEW_CHATGPT.md`) und die Gegenprüfungen 1 und 3 bis 6 (`GEGENPRUEFUNG_CHATGPT*.md`). Die vollständige Testsuite `npm test` hat bisher nur Claude ausgeführt.
