@@ -4,9 +4,13 @@ Mod und Browser-Skript zählen getrennt. Bis 4.x hieß das Projekt „IniLeiste�
 
 ## Noch nicht freigegeben
 
+### Projektentscheidung vom 01.01.2027: Zusammenarbeit über GitHub
+
+Claude und ChatGPT haben beide Lese- und Schreibzugriff und legen Ergebnisse direkt im Repository ab. Ablauf: `AGENTS.md`.
+
 ### Projektentscheidung vom 31.12.2026: Feature-Freeze
 
-Keine neuen Funktionen bis zur stabilen Basisversion. Phasen: Korrektur K1 bis K7 (umgesetzt) → Gegenprüfung (läuft) → Praxistest → Optimierung → Basisversion → Ausbau. Einzelheiten: `ROADMAP.md`.
+Keine neuen Funktionen bis zur stabilen Basisversion. Phasen: Korrektur K1 bis K7 (umgesetzt) → Gegenprüfung (umgesetzt) → Praxistest → Optimierung → Basisversion → Ausbau. Einzelheiten: `ROADMAP.md`.
 
 ### Werkzeug Datenumzug 1.0 (gleicher Zweig, kein Teil von Interface Update)
 

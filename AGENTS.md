@@ -4,10 +4,11 @@ Gilt für ChatGPT, Claude und jede weitere KI. Claude-spezifische Ergänzungen s
 
 ## Vor jeder Arbeit
 
-1. `HANDOVER.md` lesen: Wer hat zuletzt woran gearbeitet, was ist offen, wer hält gerade die Arbeit?
-2. `TASKS.md` lesen und die Aufgabe dort auf „in Arbeit“ setzen, mit Namen der KI.
-3. Mit den Dateien aus `src/` arbeiten, **nie mit einer Fassung aus dem Gedächtnis, einem alten Chat oder aus `archiv/`**.
-4. Versionsnummern im Dateikopf mit `HANDOVER.md` vergleichen. Passen sie nicht zusammen, erst beim Nutzer nachfragen.
+1. Den Zweig `entwicklung/mod-7.1-browser-8.1` frisch von GitHub holen und den aktuellen Commit notieren. `main` enthält nur die freigegebene Fassung und ältere Dokumente.
+2. `HANDOVER.md` lesen: Wer hat zuletzt woran gearbeitet, was ist offen, wer hält gerade die Arbeit?
+3. `TASKS.md` lesen und die Aufgabe dort auf „in Arbeit“ setzen, mit Namen der KI.
+4. Mit den Dateien aus `src/` arbeiten, **nie mit einer Fassung aus dem Gedächtnis, einem alten Chat oder aus `archiv/`**.
+5. Versionsnummern im Dateikopf mit `HANDOVER.md` vergleichen. Passen sie nicht zusammen, erst beim Nutzer nachfragen.
 
 ## Zusammenarbeit
 
@@ -17,6 +18,19 @@ Gilt für ChatGPT, Claude und jede weitere KI. Claude-spezifische Ergänzungen s
 - Eine Aufgabe, eine kleine Änderung, ein Commit. Keine Umbauten nebenbei.
 - Fremde Änderungen nicht stillschweigend zurückdrehen. Bedenken kommen in `HANDOVER.md` unter „Offene Fragen“.
 - Entscheidungen des Nutzers (siehe `PROJECT.md`) gelten, bis er selbst sie ändert.
+
+## Ablauf über GitHub (verbindlich seit 01.01.2027)
+
+Claude und ChatGPT haben beide Lese- und Schreibzugriff. Der Projektleiter trägt keine Berichte oder Patches mehr hin und her, er entscheidet und gibt frei.
+
+1. **Zuständigkeit eintragen:** Wer `src/` ändert, trägt sich vorher in `HANDOVER.md` bei „Wer ändert gerade den Code?“ ein und lädt das hoch. Steht dort schon jemand, wird nicht begonnen.
+2. **Nur mit Auftrag arbeiten.** Keine unaufgeforderte Entwicklung. Prüfen, analysieren und planen darf die andere KI unabhängig davon.
+3. **Ergebnisse direkt ablegen:** Gegenprüfungen von ChatGPT als `GEGENPRUEFUNG_CHATGPT_<Nr>.md`, Bewertungen von Claude als `REVIEW_CLAUDE_<Nr>.md`, jeweils mit dem geprüften Commit.
+4. **Vor dem Hochladen noch einmal holen.** Hat sich der Zweig bewegt, die fremde Änderung ansehen und einarbeiten, nie überschreiben. Kein Force-Push.
+5. **Nach dem Hochladen prüfen:** Commit auf GitHub vergleichen, geänderte Dateien kurz ansehen.
+6. **Übergeben:** In `HANDOVER.md` Commit, Ergebnis und nächsten Auftrag eindeutig nennen und die Zuständigkeit wieder freigeben.
+
+Das Repository ist öffentlich: keine Spieldaten, Sicherungen, Zugangsdaten oder Geheimnisse der Kampagne ablegen. Fällt der Zugriff aus, steht das in `HANDOVER.md`, und Dateien gehen ausnahmsweise über den Projektleiter.
 
 ## Feature-Freeze (seit 31.12.2026)
 

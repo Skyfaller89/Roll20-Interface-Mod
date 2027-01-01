@@ -48,6 +48,7 @@ T5 und T6 sind für Phase 4 vorgesehen. T9 ist ein Vorschlag, nicht beauftragt.
 
 ## Zuletzt erledigt
 
+- **T20:** Zusammenarbeit auf GitHub umgestellt, Dokumente angepasst (01.01.2027)
 - **T17:** Gegenprüfung 6 von ChatGPT, L1 bis L3 behoben (Browser-Skript 9.6, 31.12.2026), `REVIEW_CLAUDE_6.md`
 - **T16:** K1 bis K7 behoben (Mod 8.5, Browser-Skript 9.5, 31.12.2026), `REVIEW_CLAUDE_5.md`. Feature-Freeze und Fahrplan verankert
 - **T15:** Vierte Gegenprüfung umgesetzt (Mod 8.4, Browser-Skript 9.4, 31.12.2026), `REVIEW_CLAUDE_4.md`

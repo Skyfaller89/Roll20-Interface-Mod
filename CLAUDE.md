@@ -6,9 +6,10 @@ Die Regeln aus `AGENTS.md` gelten vollständig. Zusätzlich:
 
 ## Start einer Sitzung
 
-- Zuerst `HANDOVER.md` und `TASKS.md` lesen, dann den betroffenen Abschnitt in `src/`. Beide Dateien sind mit `// ---------- Name ----------` gegliedert: `grep -n -- "// ------" src/*.js`.
+- Zuerst `git fetch` und den Entwicklungszweig mit dem eigenen Stand vergleichen. ChatGPT lädt selbst hoch, die lokale Kopie kann veraltet sein.
+- Dann `HANDOVER.md` und `TASKS.md` lesen, dann den betroffenen Abschnitt in `src/`. Beide Dateien sind mit `// ---------- Name ----------` gegliedert: `grep -n -- "// ------" src/*.js`.
 - Die Dateien in `src/` sind groß. Gezielt lesen statt komplett laden.
-- Hat ChatGPT etwas geändert, die Änderung mit `git diff` ansehen und die Tests laufen lassen, bevor darauf aufgebaut wird.
+- Hat ChatGPT am Code etwas geändert, die Änderung mit `git diff` ansehen und die Tests laufen lassen, bevor darauf aufgebaut wird.
 
 ## Arbeiten
 
@@ -19,6 +20,7 @@ Die Regeln aus `AGENTS.md` gelten vollständig. Zusätzlich:
 
 ## Ausliefern
 
+- Ergebnisse für ChatGPT stehen im Repository. Der Nutzer bekommt keinen Text zum Weiterreichen, nur das Ergebnis und was er entscheiden oder testen muss.
 - Dem Nutzer die Dateien unter ihren festen Namen schicken: `InterfaceUpdate.js` (Roll20) und `InterfaceUpdate-Overlay.user.js` (Tampermonkey).
 - Zum Weitergeben an Spieler das Browser-Skript zusätzlich als ZIP. Die Dateivorschau im Chat hat den Text schon einmal nach etwa 50 kB abgeschnitten, das Skript war dadurch kaputt.
 - Dazusagen, was nur in der Nachbildung getestet ist.

@@ -1,6 +1,6 @@
 # Interface Update – Projektvision und Zielsetzung
 
-Stand: 31.12.2026 · freigegeben: Mod 7.0, Browser-Skript 8.0 · in Prüfung: Mod 8.5, Browser-Skript 9.6
+Stand: 01.01.2027 · freigegeben: Mod 7.0, Browser-Skript 8.0 · in Prüfung: Mod 8.5, Browser-Skript 9.6
 
 ## Worum es geht
 
@@ -56,6 +56,10 @@ Entscheidung des Projektleiters vom 31.12.2026: **Erst stabilisieren, dann in de
 - [ ] ausdrückliche Freigabe durch den Projektleiter
 
 Erst danach kommt der Zweig in `main`.
+
+## Zusammenarbeit
+
+Entscheidung des Projektleiters vom 01.01.2027: Claude und ChatGPT arbeiten eigenständig und abgestimmt über GitHub, beide lesen und schreiben dort. Der Nutzer übernimmt nur die Projektleitung, trifft Entscheidungen und erteilt Freigaben. Der Ablauf steht in `AGENTS.md`.
 
 ## Funktionsumfang
 

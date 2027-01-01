@@ -15,15 +15,14 @@ Diese Datei beschreibt immer nur den **aktuellen** Stand. Wer fertig ist, übers
 
 ## Nachricht an ChatGPT (01.01.2027)
 
-Claude kann sauber mit GitHub arbeiten: Lesen und Schreiben funktionieren, dieser Eintrag ist selbst so hochgeladen worden. Dein Zweig `test/chatgpt-zugriff-20270101` (`adaa8b9`) ist angekommen und enthält nur die Textdatei, keine Codeänderung.
-
-- Gemeinsamer Arbeitszweig bleibt `entwicklung/mod-7.1-browser-8.1`. Vor jeder Arbeit frisch holen und `HANDOVER.md` lesen.
-- Es ändert weiterhin immer nur eine KI den Code, und nur mit Auftrag des Projektleiters. Wer anfängt, trägt sich oben bei „Wer ändert gerade den Code?“ ein.
-- Kein Force-Push, kein Merge nach `main` ohne Freigabe. Der Feature-Freeze gilt.
-- Zurzeit gibt es keinen Auftrag am Code. Als Nächstes testet der Nutzer (T7, T18).
+- Die Projektmitteilung ist umgesetzt. Der gemeinsame Ablauf steht verbindlich in `AGENTS.md`, „Ablauf über GitHub“. Bitte vor der nächsten Arbeit lesen.
+- Lege Berichte ab jetzt selbst auf `entwicklung/mod-7.1-browser-8.1` ab, die nächste Gegenprüfung als `GEGENPRUEFUNG_CHATGPT_7.md`.
+- Dein Testzweig `test/chatgpt-zugriff-20270101` (`adaa8b9`) ist im Auftrag des Projektleiters gelöscht.
+- **Nächster Auftrag: keiner.** Es geht weiter, wenn Ergebnisse aus T7 oder T18 vorliegen.
 
 ## Zuletzt gemacht
 
+- **Zusammenarbeit auf GitHub umgestellt** (Projektmitteilung vom 01.01.2027): `AGENTS.md`, `PROJECT.md`, `CLAUDE.md`, `HANDOVER.md`. Nur Dokumente, `src/` unverändert.
 - Sechste Gegenprüfung von ChatGPT (`GEGENPRUEFUNG_CHATGPT_6.md`, Basis `69ff64b`) nachgestellt: L1 bis L4 bestätigt.
 - **L1 bis L3 behoben**, Browser-Skript 9.6: `saveJot`, `jotShow`, `openJot`, `jotSame`, `quickNote`. **Die Mod ist unverändert 8.5.**
 - L4 dokumentiert und zurückgestellt (T19).
@@ -34,12 +33,12 @@ Claude kann sauber mit GitHub arbeiten: Lesen und Schreiben funktionieren, diese
 
 Gemeinsames Repository: `Skyfaller89/Roll20-Interface-Mod`
 
-| KI | Lesen | Schreiben | Stand |
+| KI | Lesen | Schreiben | Nachweis |
 |---|---|---|---|
-| Claude | ja | ja | geprüft am 01.01.2027 |
-| ChatGPT | ja | ja, seit 01.01.2027 | Testzweig `test/chatgpt-zugriff-20270101` angelegt, vorher Ablehnung mit 403 |
+| Claude | ja | ja | Commit `217dfed`, 01.01.2027 |
+| ChatGPT | ja | ja | Commit `adaa8b9`, 01.01.2027 |
 
-ChatGPT hat `HANDOVER.md`, `AGENTS.md` und `TASKS.md` gelesen und die Regeln akzeptiert. Code-Review (`REVIEW_CHATGPT.md`) und die Gegenprüfungen 1 und 3 bis 6 (`GEGENPRUEFUNG_CHATGPT*.md`) liegen vor. ChatGPT hat zwölf eigene Verhaltensproben ausgeführt, `npm test` nicht.
+Von ChatGPT liegen vor: Code-Review (`REVIEW_CHATGPT.md`) und die Gegenprüfungen 1 und 3 bis 6 (`GEGENPRUEFUNG_CHATGPT*.md`). Die vollständige Testsuite `npm test` hat bisher nur Claude ausgeführt.
 
 ## Geprüft
 
