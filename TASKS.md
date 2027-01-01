@@ -13,10 +13,19 @@ Status: `offen` · `in Arbeit (KI, Datum)` · `wartet auf Nutzer` · `erledigt`
 
 ### Ergebnisse des Praxistests zu T7 (nur echtes Roll20)
 
-Noch keine. Nummern wie in `TESTANLEITUNG.md`.
+Nummern wie in `TESTANLEITUNG.md`. Laufender Praxistest; keine Freigabe.
 
 | Nr. | Ergebnis | Bemerkung |
 |---|---|---|
+| B6 / P04 | Änderungsauftrag des Projektleiters, 01.01.2027 | Roll20-Statussymbole bevorzugen; nur fehlende Symbole ergänzen. Änderungen direkt am Token und in der Leiste in beide Richtungen synchronisieren. Noch nicht umgesetzt, keine Aussage zum ursprünglichen B6-Erhaltstest. |
+
+### Vorgabe zur Statusverwaltung (P04)
+
+- Bestehende Standard- und kampagneneigene Marker anhand eindeutiger Tags verwenden; keine doppelten Marker erzeugen. Unbekannte oder nicht zugeordnete Marker erhalten. Nur für fehlende Zustände neue Symbole vorsehen.
+- Setzen, Entfernen und Ändern der am Marker darstellbaren Rundenzahl am Token und in der Leiste synchronisieren; unbeabsichtigte Rückkopplung und Verlust bestehender Zustandsdauer verhindern. Mehrdeutige Zuordnungen nicht erraten.
+- P03 (Spieler können eigene Figuren nicht mit Zuständen versehen) bei der Berechtigungsprüfung berücksichtigen. Keine fremden Figuren ändern lassen; Geheimhaltung und individuelle NSC-Freigabe erhalten. Native Marker können unmittelbar für Spieler sichtbar sein: Geheimhaltung am echten Tisch gesondert prüfen, keine Garantie allein durch nachträgliches Entfernen.
+- Akzeptanztests: Standard- und eigene Marker, manuelles Setzen/Entfernen und Daueränderung in beiden Richtungen, fremde Marker, mehrere Tokens eines Bogens, Spielerrechte, NSC-Freigabe, Neustart und keine Ereignisschleife; beide Tischarten und beide Bogengenerationen.
+- Umsetzung offen. Testbasis 8.5/9.6 während der laufenden Ergebnissammlung nicht austauschen. Keine Quellcodeänderung durch diesen Eintrag.
 
 ### Praxistest zu T1
 
